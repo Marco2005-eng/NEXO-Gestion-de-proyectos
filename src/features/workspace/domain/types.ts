@@ -1,5 +1,17 @@
 export type Row = Record<string, string | number | boolean | null>;
 export type Grant = { organizationId: string; scope: string; projectId: string | null; areaId: string | null; codes: string[] };
+export type PendingAction = {
+  category: 'review' | 'approve' | 'action' | 'correction';
+  entity_type: string;
+  entity_id: string;
+  title: string;
+  project_id: string | null;
+  project_name: string | null;
+  waiting_since: string | null;
+  due_at: string | null;
+  severity: 'critical' | 'high' | 'medium' | 'low';
+  link: string;
+};
 export type WorkspaceData = {
   connected: boolean; userId: string; userName: string; grants: Grant[];
   organizations: Row[]; projects: Row[]; tasks: Row[]; materials: Row[];
@@ -12,6 +24,7 @@ export type WorkspaceData = {
   projectMembers: Row[]; registeredUsers: Row[]; registrationEnabled: boolean;
   permissions?: Row[]; rolePermissions?: Row[]; roleAssignments?: Row[];
   platformAdmin?: boolean; taskSubmissions?: Row[]; taskEvidence?: Row[]; taskReviewers?: Row[];
+  pendingActions?: Row[];
 };
 export function hasGrant(grants: Grant[], code: string, organizationId: string, projectId?: string | null, areaId?: string | null) {
   return grants.some(g => g.organizationId === organizationId && g.codes.includes(code) &&

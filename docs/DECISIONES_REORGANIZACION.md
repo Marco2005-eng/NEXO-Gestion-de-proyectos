@@ -31,3 +31,62 @@ Este documento registra las decisiones de diseño tomadas durante la ejecución 
 
 ### Pendiente para fases siguientes:
 - En las Fases 1 a 8, conectar las llamadas a `log_audit_event(...)` en las RPCs de transición (`nexo_material_flow`, `nexo_task_command`, compras, presupuestos, etc.).
+
+
+---
+
+## Fase 1 — Navegación, Roles Predefinidos y "Mis Pendientes"
+
+### Estado: COMPLETADO ✔
+
+### Qué se hizo:
+1. **Control de Módulo Opcional de Materiales**:
+   - Se añadió la columna `organizations.materials_enabled boolean not null default true`.
+   - Se creó la función RPC con control de permisos `public.nexo_toggle_materials(p_organization_id uuid, p_enabled boolean)`.
+   - Se integró el toggle administrativo en `src/features/administration/components/organization-management.tsx`.
+   - Cuando está desactivado, el grupo MATERIALES queda completamente oculto de la navegación lateral y las consultas de pendientes no incluyen materiales.
+2. **Nuevos Permisos y 5 Plantillas Estándar de Rol**:
+   - Se agregaron permisos granulares en `public.permissions`:
+     * `task.review`: Revisión técnica de entregas de tareas con criterios y evidencia.
+     * `material.purchase`: Registro de órdenes y facturas de compras.
+     * `material.purchase_approve`: Aprobación previa de compras.
+     * `material.return_verify`: Verificación técnica de devoluciones en almacén.
+     * `material.adjust`: Registro de ajustes físicos o mermas de inventario.
+     * `material.adjust_approve`: Aprobación formal de diferencias de stock.
+     * `budget.request`: Solicitud de ampliación presupuestal.
+   - Se crearon las 5 plantillas de rol organizacionales con mapeo idempotente:
+     * `admin`: Administrador de Organización.
+     * `project_manager`: Jefe de Proyecto.
+     * `supervisor`: Supervisor Técnico.
+     * `member`: Colaborador / Operativo.
+     * `warehouse_manager`: Responsable de Almacén.
+     * Adicionalmente, el rol `auditor` para consulta de solo lectura.
+   - Se actualizó `private.bootstrap_organization` para provisionar estas 5 plantillas automáticamente en toda nueva organización creada.
+3. **RPC `public.get_my_pending_actions` con Separación Estricta de Funciones (SoD)**:
+   - Devuelve únicamente las acciones que esperan una decisión del usuario autenticado:
+     * `review`: Entregas de tareas pendientes de revisión técnica (donde el usuario no es el autor de la entrega).
+     * `approve`: Solicitudes de material pendientes (donde el usuario no es el solicitante) y ampliaciones de presupuesto pendientes.
+     * `action`: Tareas asignadas vencidas o próximas a vencer (≤ 3 días) y entregas de materiales pendientes de confirmación de recepción.
+     * `correction`: Tareas devueltas para corrección y solicitudes devueltas para subsanar.
+   - Ordenadas por severidad (`critical` -> `high` -> `medium`) y antigüedad de espera.
+4. **Nueva Navegación Lateral Reorganizada (`src/components/layout/app-shell.tsx`)**:
+   - Reorganizada en 4 grupos claros:
+     * **MI TRABAJO**: Inicio (`/`), Mis pendientes con contador `[N]` (`/pendientes`), Mis tareas (`/tareas?vista=mias`).
+     * **PROYECTOS**: Proyectos (`/proyectos`), Cronograma (`/cronograma`), Alertas (`/alertas`), Reportes (`/reportes`).
+     * **MATERIALES** (condicionado a `materials_enabled` y permisos): Inventario y kardex (`/materiales`), Compras (`/materiales/compras`), Solicitudes y salidas (`/solicitudes`), Devoluciones (`/materiales/devoluciones`), Ajustes y traslados (`/materiales/ajustes`).
+     * **APOYO**: Documentos (`/documentos`), Diagramas (`/diagramas`), Administración (`/administracion`), Sistema (`/sistema` solo superadmin).
+   - Redirección automática de `/aprobaciones` hacia `/pendientes`.
+5. **Nueva Vista Integral de Mis Pendientes (`/pendientes`)**:
+   - Componente `PendingActionsView` con filtros por estado, búsqueda en vivo, indicador de severidad y enlace directo "Atender" hacia cada recurso.
+6. **Pruebas Automatizadas**:
+   - `tests/roles-templates.test.ts`: Verifica creación de las 5 plantillas, permisos asignados y funcionamiento de `nexo_toggle_materials`.
+   - `tests/pending-actions.test.ts`: Verifica SoD (el solicitante no se aprueba a sí mismo, el ejecutor no se revisa a sí mismo, el jefe ve las aprobaciones y el supervisor ve las revisiones) y que al desactivar `materials_enabled` las solicitudes desaparecen de los pendientes.
+   - Ejecución completa de las 31 suites de tests pasando al 100%.
+
+### Decisiones y adaptaciones sobre el plan:
+- **Nombres de columnas reales en la base de datos**:
+  * En `task_submissions` la columna de estado es `status` (`pending`, `approved`, `needs_changes`), y el autor es `submitted_by uuid`.
+  * En `material_requests` la fecha requerida es `needed_at` (no `needed_by`), y el solicitante es `requested_by_member_id`.
+  * En `project_budget_requests` el solicitante es `requested_by uuid` (referencia a `profiles(id)`).
+  * La biblioteca de documentos versionados utiliza la tabla `document_library` creada en la migración 17.
+- **Rutas placeholder sin 404**: Se implementaron páginas provisionales para `/cronograma`, `/alertas`, `/materiales/compras`, `/materiales/devoluciones` y `/materiales/ajustes` para garantizar una navegación fluida e impedir errores 404 mientras se abordan sus respectivas fases programadas.

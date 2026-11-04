@@ -9,7 +9,7 @@ async function fetchWorkspace(): Promise<WorkspaceData> {
   const { client, user } = await requireUser();
   const platform=await client.rpc('nexo_is_platform_admin');
   const queries = {
-    organizations: ['organizations', 'id,name,currency_code'],
+    organizations: ['organizations', 'id,name,currency_code,materials_enabled'],
     projects: ['projects', 'id,organization_id,area_id,code,name,description,status_code,priority_code,planned_start_date,planned_end_date,budget,created_by'],
     tasks: ['tasks', 'id,project_id,area_id,title,description,status_code,priority_code,progress,planned_start_at,due_at,completed_at,created_by,acceptance_criteria,evidence_required'],
     taskSubmissions: ['task_submissions', '*'],
@@ -52,11 +52,13 @@ async function fetchWorkspace(): Promise<WorkspaceData> {
     const response = await query;let data:unknown=response.data;let error=response.error;
     if(completeInventory&&!error){const all=[...(response.data??[])];let offset=all.length;while(offset>0&&offset%500===0){const page=await query.range(offset,offset+499);if(page.error){error=page.error;break;}all.push(...(page.data??[]));if(!page.data?.length||page.data.length<500)break;offset+=page.data.length;}data=all;}
     if(table==='tasks'&&error?.code==='42703'){const fallback=await client.from('tasks').select(columns.replace(',evidence_required','')).is('deleted_at',null).limit(500);data=fallback.data;error=fallback.error;}
+    if(table==='organizations'&&error?.code==='42703'){const fallback=await client.from('organizations').select('id,name,currency_code').limit(500);data=fallback.data;error=fallback.error;}
     if (error) result.errors.push(key);
     else (result as unknown as Record<string, unknown>)[key] = data as unknown as Row[];
   }));
-  const reviewers=await client.rpc('nexo_task_reviewers');
+  const [reviewers, pending] = await Promise.all([client.rpc('nexo_task_reviewers'), client.rpc('get_my_pending_actions')]);
   result.taskReviewers=reviewers.data??[];
+  result.pendingActions=(pending.data??[]) as Row[];
   const profile = result.profiles.find(p => p.id === user.id);
   if (profile?.display_name) result.userName = String(profile.display_name);
   const [assignments, rolePermissions, permissions] = await Promise.all([
