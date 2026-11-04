@@ -56,9 +56,14 @@ async function fetchWorkspace(): Promise<WorkspaceData> {
     if (error) result.errors.push(key);
     else (result as unknown as Record<string, unknown>)[key] = data as unknown as Row[];
   }));
-  const [reviewers, pending] = await Promise.all([client.rpc('nexo_task_reviewers'), client.rpc('get_my_pending_actions')]);
-  result.taskReviewers=reviewers.data??[];
-  result.pendingActions=(pending.data??[]) as Row[];
+  const [reviewers, pending, alerts] = await Promise.all([
+    client.rpc('nexo_task_reviewers'),
+    client.rpc('get_my_pending_actions'),
+    client.rpc('get_system_alerts'),
+  ]);
+  result.taskReviewers = reviewers.data ?? [];
+  result.pendingActions = (pending.data ?? []) as Row[];
+  result.systemAlerts = (alerts.data ?? []) as Row[];
   const profile = result.profiles.find(p => p.id === user.id);
   if (profile?.display_name) result.userName = String(profile.display_name);
   const [assignments, rolePermissions, permissions] = await Promise.all([

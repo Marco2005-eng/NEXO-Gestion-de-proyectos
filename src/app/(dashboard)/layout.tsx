@@ -12,6 +12,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const data = connected ? await loadWorkspace() : null;
   const grants = data?.grants ?? [];
   const pendingCount = (data?.pendingActions ?? []).length;
+  const alertCount = (data?.systemAlerts ?? []).length;
 
   return (
     <WorkspaceSelectionProvider
@@ -24,6 +25,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         platformAdmin={data?.platformAdmin}
         organizations={data?.organizations ?? []}
         pendingCount={pendingCount}
+        alertCount={alertCount}
       >
         {children}
       </AppShell>

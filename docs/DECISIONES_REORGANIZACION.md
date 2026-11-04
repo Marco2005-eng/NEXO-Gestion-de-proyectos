@@ -124,3 +124,44 @@ Este documento registra las decisiones de diseño tomadas durante la ejecución 
    - Parámetro de consulta `vista=mias` predetermina el alcance a las tareas del colaborador activo.
 6. **Pruebas Automatizadas**:
    - Nueva suite `tests/task-progress.test.ts` con 6 aserciones críticas: regla P2, bloqueo a completed, bloqueo de update directo de progreso, cálculo ponderado exacto, exclusión de canceladas y SoD de revisión.
+
+
+---
+
+## Fase 3 — Alertas Tempranas y Umbrales
+
+### Estado: COMPLETADO ✔
+
+### Qué se hizo:
+1. **Tabla de silenciados por usuario (`supabase/26_alertas_sistema.sql`)**:
+   - `public.alert_acknowledgements`: guarda `(user_id, alert_key, snoozed_until, reason, acknowledged_at)`.
+   - Permite a cada usuario silenciar alertas temporalmente (por defecto 24 horas) sin afectar a los demás usuarios del proyecto u organización.
+   - Seguridad con RLS habilitado (los usuarios solo pueden ver y gestionar sus propios silenciados).
+2. **RPC `public.nexo_snooze_alert(p_alert_key text, p_hours integer default 24)`**:
+   - Inserta o actualiza el registro de silenciado para el usuario activo usando `on conflict (user_id, alert_key) do update`.
+   - Registra auditoría con `log_audit_event`.
+3. **RPC `public.get_system_alerts(p_organization_id uuid default null, ...)`**:
+   - Evalúa de manera unificada y en tiempo real las 8 alertas críticas del sistema:
+     * `task_due_soon`: Tareas no finalizadas que vencen en los próximos 3 días (warning).
+     * `task_overdue`: Tareas no finalizadas con fecha límite superada (critical).
+     * `task_in_review_stale`: Entregas en revisión con más de 48 horas sin dictamen (warning).
+     * `budget_threshold`: Proyectos cuyo gasto comprometido/ejecutado supera el 85% del presupuesto (critical si >= 100%, warning si >= 85%).
+     * `stock_low`: Materiales con stock disponible por debajo del stock mínimo (warning).
+     * `reservation_stale`: Reservas de material aprobadas con más de 7 días sin retiro de almacén (warning).
+     * `returnable_overdue`: Materiales retornables/herramientas prestadas con fecha de retorno vencida (critical).
+     * `purchase_pending`: Compras de material pendientes de recepción o comprobante (warning).
+   - Respeta estrictamente:
+     * `materials_enabled`: si la organización tiene desactivado el módulo de materiales, ninguna alerta de stock, reserva, compra o herramienta es emitida.
+     * Roles y permisos: alertas de materiales solo visibles a administradores, jefes o usuarios con permisos de materiales.
+     * Exclusión de alertas silenciadas (`snoozed_until > now()`).
+4. **Constantes de umbrales (`src/features/alerts/domain/thresholds.ts`)**:
+   - `ALERT_THRESHOLDS`: centraliza `DAYS_TASK_DUE_SOON: 3`, `HOURS_IN_REVIEW_STALE: 48`, `BUDGET_WARNING_PERCENT: 85`, `BUDGET_CRITICAL_PERCENT: 100`, `DAYS_RESERVATION_STALE: 7`, `DEFAULT_SNOOZE_HOURS: 24`.
+5. **Carga en workspace e indicador en AppShell**:
+   - `loadWorkspace()` consulta en paralelo `get_system_alerts` y alimenta `systemAlerts`.
+   - El layout inyecta `alertCount` al `AppShell`, mostrando un contador badge en la sección de navegación lateral.
+6. **Vista del Centro de Alertas (`src/features/alerts/components/alerts-view.tsx`) y ruta `/alertas`**:
+   - Resumen con contadores de alertas Críticas y Advertencias.
+   - Filtros por proyecto y buscador en tiempo real.
+   - Cada tarjeta muestra severidad, tipo de alerta, proyecto, mensaje descriptivo, botón de enlace "Atender" y acción de "Silenciar 24 h".
+7. **Pruebas Automatizadas**:
+   - `tests/alerts.test.ts`: verifica tareas vencidas y por vencer, umbrales de presupuesto al 85%, aislamiento de silenciados entre usuarios y desactivación de alertas de materiales cuando `materials_enabled = false`.
