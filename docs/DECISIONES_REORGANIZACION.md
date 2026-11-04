@@ -328,3 +328,51 @@ Este documento registra las decisiones de diseño tomadas durante la ejecución 
 4. **Pruebas Automatizadas**:
    - Suite `tests/material-returns-phase6.test.ts` con PGlite validando: límite de consumo, SoD en consumo, motivo >= 10 caracteres en rechazo de consumo, límite de devolución, emisión de correlativo `VD-YYYY-NNNNNN`, inmovilidad de stock previo a verificación física, SoD en verificación de devolución, ingreso exclusivo de buen estado a existencias disponibles, exclusión de material dañado de `on_hand`, bloqueo de cierre con diferencias a no-administradores, exigencia de justificación >= 10 caracteres para cierre administrativo con descuadre y trazabilidad en `audit_events`.
    - 36 pruebas globales pasando al 100%.
+
+---
+
+## Fase 7 — Ajustes de Inventario y Traslados entre Almacenes
+
+### Estado: COMPLETADO ✔
+
+### Qué se hizo:
+1. **Modelo de datos formal y numeración correlativa (`supabase/30_ajustes_y_traslados.sql` y `supabase/migrations/20261104070000_inventory_adjustments_transfers.sql`)**:
+   - **Ajustes de inventario**:
+     * Tabla correlativa: `public.inventory_adjustment_counters (organization_id, year, last_number)` con RLS.
+     * Generador atómico de números: `private.nexo_next_adjustment_number(p_org_id)` que produce `AJ-YYYY-NNNNNN`.
+     * `public.inventory_adjustments`: `adjustment_number`, `warehouse_id`, `reason` (`physical_count`, `damage`, `loss`, `expiry`, `error_correction`, `return_damage`), `notes`, `evidence_file_path`, `evidence_file_sha256`, `status` (`pending`, `approved`, `rejected`), `created_by_member_id`, `approved_by_member_id`, `approved_at`, `rejection_reason`.
+     * `public.inventory_adjustment_items`: `material_id`, `qty_current`, `qty_delta` (+/- distinto de 0), `qty_resulting` (check >= 0), `unit_cost`, `notes`.
+     * Bucket de almacenamiento seguro: `adjustment-evidence` con políticas RLS para carga y visualización de actas o evidencias fotográficas.
+   - **Traslados entre almacenes**:
+     * Tabla correlativa: `public.transfer_counters (organization_id, year, last_number)` con RLS.
+     * Generador atómico de números: `private.nexo_next_transfer_number(p_org_id)` que produce `TR-YYYY-NNNNNN`.
+     * `public.warehouse_transfers`: `transfer_number`, `source_warehouse_id`, `target_warehouse_id` (check `source <> target`), `status` (`requested`, `approved`, `rejected`, `in_transit`, `received`, `with_discrepancy`, `closed`), `requested_by_member_id`, `approved_by_member_id`, `dispatched_by_member_id`, `received_by_member_id`, `discrepancy_adjustment_id` (enlace al ajuste automático si hubo faltantes).
+     * `public.warehouse_transfer_items`: `material_id`, `qty_requested`, `qty_dispatched`, `qty_received`, `qty_discrepancy`.
+2. **Flujo de Negocio y RPCs PL/pgSQL transaccionales**:
+   - `public.nexo_create_adjustment(p_payload jsonb)`:
+     * **Regla de evidencia obligatoria**: para mermas (`damage`), pérdidas (`loss`) o vencimientos (`expiry`), la ruta del archivo de evidencia es estrictamente obligatoria.
+     * **Integridad de existencias**: valida que el stock resultante nunca sea negativo (`current + delta >= 0`).
+   - `public.nexo_decide_adjustment(p_adjustment_id, p_decision, p_reason)`:
+     * **Separación de funciones (SoD)**: rechaza que el creador del ajuste lo apruebe o rechace.
+     * Rechazo: exige motivo de al menos 10 caracteres y registra auditoría.
+     * Aprobación: emite movimientos formales en `stock_movements` (`positive_adjustment` o `negative_adjustment`), actualizando de inmediato `material_stock.on_hand`.
+   - `public.nexo_transfer_flow(p_command, p_payload)`:
+     * `request`: emite guía correlativa `TR-YYYY-NNNNNN` en estado `requested`.
+     * `decide`: aplica SoD (solicitante no puede aprobar); rechazo exige motivo >= 10 caracteres.
+     * `dispatch`: descuenta del almacén de origen mediante `transfer_out` y pasa el traslado a `in_transit`. El stock en tránsito **no entra al almacén de destino todavía**.
+     * `receive`: confirma la llegada física en el almacén de destino; suma lo recibido a destino con `transfer_in`.
+       - Si no hay diferencias: marca el traslado como `closed`.
+       - Si existe discrepancia: pasa a `with_discrepancy` y **crea automáticamente un ajuste de pérdida (`loss`)** pendiente de aprobación por el faltante.
+3. **Carga en Workspace e Interfaz de Usuario**:
+   - `src/features/workspace/infrastructure/load-workspace.ts`: consulta `inventory_adjustments`, `inventory_adjustment_items`, `warehouse_transfers` y `warehouse_transfer_items`.
+   - `src/features/workspace/application/actions.ts`: manejadores para `adjustment.create`, `adjustment.decide` y `transfer.*`.
+   - `src/features/materials/components/transfer-voucher-modal.tsx`: guía de traslado imprimible con diseño `@media print`, correlativo `TR-YYYY-NNNNNN`, desglose de materiales (solicitado, despachado, recibido, diferencia) y firmas formales.
+   - `src/features/materials/components/adjustments-view.tsx` y `/materiales/ajustes`:
+     * Pestañas "Ajustes de Inventario" y "Traslados entre Almacenes".
+     * Modal interactivo para nuevo ajuste con carga de evidencia obligatoria en mermas/pérdidas, cálculo en vivo de stock resultante y validación contra negativos.
+     * Modal interactivo para nuevo traslado con selección de origen/destino y control de existencias.
+     * Modales de rechazo con justificación obligatoria (mínimo 10 caracteres).
+     * Modal de recepción de traslado para registro de cantidades reales recibidas y aviso de generación automática de ajuste por discrepancia.
+4. **Pruebas Automatizadas**:
+   - Suite `tests/inventory-adjustments.test.ts` con PGlite validando los 10 casos críticos: evidencia obligatoria en mermas/pérdidas, bloqueo de stock negativo, SoD en ajustes, aprobación con movimientos `positive_adjustment` / `negative_adjustment`, rechazo con motivo >= 10 caracteres, emisión de `TR-YYYY-NNNNNN`, SoD en traslados, despacho con deducción en origen y stock en tránsito aislado, recepción conforme con cierre directo, y recepción con discrepancia con auto-ajuste de pérdida vinculado.
+   - **37 pruebas globales pasando al 100%**.

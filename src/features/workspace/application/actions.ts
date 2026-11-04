@@ -29,6 +29,44 @@ export async function mutateWorkspace(kind: string, payload: Record<string, unkn
       if(error)return {ok:false,message:['PGRST202','42883'].includes(error.code)?'Ejecuta supabase/15_materiales_excel_solicitudes.sql antes de importar.':error.message};
       revalidatePath('/','layout');return {ok:true,message:'Materiales importados. Existencias y precios actualizados.'};
     }
+    if (kind === 'adjustment.create') {
+      const { data, error } = await client.rpc('nexo_create_adjustment', { p_payload: payload });
+      if (error) {
+        if (['PGRST202', '42883'].includes(error.code)) return { ok: false, message: 'Ejecuta supabase/30_ajustes_y_traslados.sql para habilitar ajustes y traslados.' };
+        return { ok: false, message: error.message };
+      }
+      revalidatePath('/', 'layout');
+      return { ok: true, message: 'Ajuste de inventario registrado y pendiente de aprobación.', data: (data ?? {}) as Record<string, unknown> };
+    }
+    if (kind === 'adjustment.decide') {
+      const { data, error } = await client.rpc('nexo_decide_adjustment', {
+        p_adjustment_id: payload.id ?? payload.adjustment_id,
+        p_decision: payload.decision,
+        p_reason: payload.reason ?? null
+      });
+      if (error) {
+        if (['PGRST202', '42883'].includes(error.code)) return { ok: false, message: 'Ejecuta supabase/30_ajustes_y_traslados.sql para habilitar ajustes y traslados.' };
+        return { ok: false, message: error.message };
+      }
+      revalidatePath('/', 'layout');
+      return { ok: true, message: payload.decision === 'approved' ? 'Ajuste aprobado y existencias actualizadas.' : 'Ajuste rechazado.', data: (data ?? {}) as Record<string, unknown> };
+    }
+    if (['transfer.request', 'transfer.decide', 'transfer.dispatch', 'transfer.receive'].includes(kind)) {
+      const command = kind.slice('transfer.'.length);
+      const { data, error } = await client.rpc('nexo_transfer_flow', { p_command: command, p_payload: payload });
+      if (error) {
+        if (['PGRST202', '42883'].includes(error.code)) return { ok: false, message: 'Ejecuta supabase/30_ajustes_y_traslados.sql para habilitar traslados entre almacenes.' };
+        return { ok: false, message: error.message };
+      }
+      revalidatePath('/', 'layout');
+      const messages: Record<string, string> = {
+        request: 'Traslado solicitado con éxito.',
+        decide: payload.decision === 'approved' ? 'Traslado aprobado.' : 'Traslado rechazado.',
+        dispatch: 'Traslado despachado. El inventario se encuentra ahora en tránsito.',
+        receive: 'Recepción confirmada.'
+      };
+      return { ok: true, message: messages[command] ?? 'Operación de traslado procesada.', data: (data ?? {}) as Record<string, unknown> };
+    }
     if (['request.deliver','request.receive','request.regenerate_code','request.cancel','request.release_reservation','request.return','request.return_verify','request.usage','request.usage_verify','request.close'].includes(kind)) {
       const command = kind.slice('request.'.length);
       const flowPayload = { ...payload, request_id: payload.request_id ?? payload.id };
