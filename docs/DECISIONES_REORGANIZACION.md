@@ -433,3 +433,55 @@ Este documento registra las decisiones de diseño tomadas durante la ejecución 
    - Suite `tests/budget-phase8.test.ts` con PGlite validando: motivo $\ge 10$ caracteres en `budget.set` con registro en historial, rechazo de solicitud sin documento de respaldo, SoD en aprobación de ampliación, rechazo con motivo $\ge 10$ caracteres, retención de compras en `blocked_budget` al superar presupuesto, vinculación con solicitud de ampliación, **reactivación automática a `pending_verification` tras aprobación de ampliación**, imputación correcta a Ejecutado (`spent`), y verificación de que las entregas a tareas NO duplican el gasto ejecutado.
    - **38 pruebas globales pasando al 100%**.
 
+---
+
+## Fase 9 — Documentos y Reportes Auditables
+
+### Estado: COMPLETADO ✔
+
+### Qué se hizo:
+1. **Modelo de datos de Documentos (`supabase/32_documentos_y_alertas_vencimiento.sql` y `supabase/migrations/20261104090000_documents_and_reports.sql`)**:
+   - Modificación sobre `public.document_library`:
+     * `category text not null default 'otro' check (category in ('contrato', 'plano', 'informe', 'acta', 'cotizacion', 'otro'))`.
+     * `task_id uuid references public.tasks(id) on delete set null`: vinculación opcional de documentos técnicos y probatorios a tareas específicas.
+     * `expires_at timestamptz`: fecha/hora de caducidad documental.
+     * Índices especializados `idx_document_library_category`, `idx_document_library_task` y filtro condicional en `idx_document_library_expires`.
+2. **Separación de Funciones (SoD) y Auditoría en Documentos**:
+   - `public.nexo_document_command`:
+     * Comando `create`: valida la categoría admitida, verifica que la tarea indicada pertenezca al proyecto activo y registra auditoría inmutable en `audit_events`.
+     * Comando `review`:
+       - **Separación de funciones (SoD)**: prohíbe tajantemente que el autor de la versión a revisar pueda autocalificar o aprobar su propio documento.
+       - **Motivo obligatorio**: el rechazo o pedido de cambios (`needs_changes`) exige motivo de al menos 10 caracteres.
+       - Registro append-only en `audit_events` (`document.approved` o `document.needs_changes`) con nota y versión.
+   - `public.nexo_documents`:
+     * Devuelve `category`, `task_id`, `task_title` y `expires_at` junto con las capacidades de gestión del usuario autenticado.
+3. **Regla de Alerta Temprana 8: `document_expiring`**:
+   - Integrada en `public.get_system_alerts`:
+     * Severidad `warning`: documentos con fecha de expiración próxima ($\le 7$ días).
+     * Severidad `critical`: documentos con fecha de expiración vencida (`expires_at < now()`).
+     * Respeta la matriz de acceso documental (`private.document_read` / `private.document_manage`).
+4. **Los 7 Nuevos Reportes Auditables (13 reportes en total)**:
+   - Se preservaron los 6 reportes existentes (`investment`, `movements`, `costs`, `tasks`, `inventory`, `requests`).
+   - Se desarrollaron e integraron los 7 nuevos reportes requeridos:
+     1. `schedule_delays` ("Cronograma y atrasos"): tareas vencidas, por vencer ($\le 7$ días) y proyectos con retraso frente a su fecha fin planificada.
+     2. `workload_assignee` ("Carga por responsable"): tareas abiertas, vencidas, avance validado promedio (%) y tareas concluidas por cada colaborador.
+     3. `purchases_with_voucher` ("Compras con comprobante"): listado fiscal con tipo de comprobante, serie, número, RUC, proveedor, monto y usuario verificador.
+     4. `purchases_legacy` ("Compras sin comprobante"): listado auditable de compras históricas con `legacy_without_voucher = true`.
+     5. `material_reconciliation` ("Conciliación de materiales"): balance formal por solicitud (`entregado = consumido + devuelto_buen_estado + devuelto_dañado + merma`), reportando diferencias pendientes con estado "Cuadrado" o "Pendiente de justificar".
+     6. `pending_returnables` ("Retornables pendientes"): herramientas y equipos en obra (`entregado - devuelto > 0`), con custodio asignado, fecha límite y cálculo de días de atraso.
+     7. `audit_approvals` ("Auditoría de aprobaciones"): registro inmutable append-only de decisiones sobre compras, solicitudes, consumos, devoluciones, traslados, presupuestos y documentos con actor, fecha/hora y motivo obligatorio.
+   - **Aislamiento por proyecto**:
+     * `src/features/reports/application/load-report.ts` restringe la carga de datos al alcance de permisos del usuario (`report.view`), impidiendo el acceso a proyectos no autorizados.
+   - **Protección contra inyección de fórmulas CSV (`reportCsv`)**:
+     * Toda exportación neutraliza caracteres de fórmula (`=`, `+`, `-`, `@`, `\t`, `\r`) anteponiendo `'` entre comillas dobles.
+5. **Carga en Workspace e Interfaz de Usuario**:
+   - `src/features/reports/report-workspace.tsx`:
+     * Selector interactivo con las 13 categorías, métricas dinámicas adaptadas al tipo de reporte, filtros por proyecto, rango de fechas y estado/situación, buscador en vivo y exportador CSV con protección anti-inyección.
+   - `src/features/documents/document-upload.tsx` y `document-workspace.tsx`:
+     * Formulario enriquecido con selector de categoría, vinculación de tarea del proyecto y fecha de expiración.
+     * Tarjetas de biblioteca con badge de categoría, tarea vinculada y fecha/alerta de vencimiento en rojo si ya caducó.
+6. **Pruebas Automatizadas**:
+   - Suite `tests/documents-reports-phase9.test.ts` con PGlite validando: rechazo de categoría inválida, persistencia de `category`, `task_id` y `expires_at`, SoD en revisión, motivo $\ge 10$ caracteres en corrección, disparo de alerta `document_expiring` (warning y critical), registro en `audit_events`, generación de los 7 nuevos reportes y sanitización estricta en CSV.
+   - **39 pruebas globales pasando al 100%**.
+
+
