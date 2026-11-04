@@ -376,3 +376,60 @@ Este documento registra las decisiones de diseño tomadas durante la ejecución 
 4. **Pruebas Automatizadas**:
    - Suite `tests/inventory-adjustments.test.ts` con PGlite validando los 10 casos críticos: evidencia obligatoria en mermas/pérdidas, bloqueo de stock negativo, SoD en ajustes, aprobación con movimientos `positive_adjustment` / `negative_adjustment`, rechazo con motivo >= 10 caracteres, emisión de `TR-YYYY-NNNNNN`, SoD en traslados, despacho con deducción en origen y stock en tránsito aislado, recepción conforme con cierre directo, y recepción con discrepancia con auto-ajuste de pérdida vinculado.
    - **37 pruebas globales pasando al 100%**.
+
+---
+
+## Fase 8 — Presupuesto y Ampliaciones
+
+### Estado: COMPLETADO ✔
+
+### Qué se hizo:
+1. **Modelo de datos formal e historial append-only (`supabase/31_presupuesto_y_ampliaciones.sql` y `supabase/migrations/20261104080000_project_budget_enhancements.sql`)**:
+   - `public.project_budget_history`:
+     * Tabla inmutable append-only con `organization_id`, `project_id`, `previous_amount`, `new_amount`, `delta_amount`, `reason`, `budget_request_id`, `changed_by`, `created_at`.
+     * Políticas RLS para consulta transparente por miembros activos de la organización.
+   - Columnas agregadas a `public.project_budget_requests`:
+     * `support_document_path text`: ruta al documento de respaldo obligatorio (cotización, informe técnico, sustento de mercado).
+     * `support_document_sha256 text`: hash SHA-256 del documento de respaldo.
+     * `purchase_id uuid references public.material_purchases(id)`: compra vinculada opcional si la ampliación nació de una compra bloqueada por presupuesto insuficiente (`blocked_budget`).
+   - Bucket de almacenamiento privado `budget-support-documents`:
+     * Configurado con 20 MB de límite y RLS para resguardar cotizaciones e informes de ampliación.
+2. **Flujo de Negocio y RPCs PL/pgSQL transaccionales**:
+   - `public.nexo_budget_command`:
+     * `budget.request`:
+       - **Regla de respaldo obligatorio**: exige documento de respaldo documental/técnico (`support_document_path`); de lo contrario, la solicitud es rechazada en base de datos.
+       - Exige justificación escrita obligatoria de al menos 10 caracteres.
+       - Permite vincular opcionalmente el `purchase_id` de compras en `blocked_budget`.
+       - Registra auditoría inmutable en `audit_events`.
+     * `budget.decide`:
+       - **Separación estricta de funciones (SoD)**: rechaza que el solicitante apruebe su propia solicitud de ampliación.
+       - Rechazo: exige motivo obligatorio $\ge 10$ caracteres.
+       - Aprobación:
+         * Incrementa el presupuesto autorizado del proyecto (`projects.budget`).
+         * Inserta registro en `project_budget_history` con montos anterior y nuevo, variación (`delta_amount`), motivo y usuario.
+         * **Reactivación automática de compras bloqueadas**: si la solicitud tenía un `purchase_id` asociado en `blocked_budget`, devuelve automáticamente esa compra a `pending_verification`, registrando auditoría y permitiendo su verificación inmediata.
+     * `budget.set`:
+       - Exige justificación formal obligatoria ($\ge 10$ caracteres).
+       - Actualiza el presupuesto y escribe en `project_budget_history` y `audit_events`.
+   - `public.nexo_project_balance`:
+     * Implementa las definiciones formales y consistentes de la Fase 8:
+       - **Autorizado**: presupuesto vigente del proyecto.
+       - **Ejecutado**: suma de compras aprobadas (`project_material_costs`) menos anulaciones.
+       - **Disponible**: `Autorizado - Ejecutado`.
+       - **Comprometido** (informativo): valor de solicitudes aprobadas aún no entregadas.
+       - **Entregado a obra** (informativo): valor de materiales entregados a tareas; **no suma al ejecutado ni duplica gastos**.
+       - Lista completa de historial de cambios (`history`).
+       - Lista completa de solicitudes de ampliación con documentos de respaldo y compras vinculadas (`requests`).
+3. **Carga en Workspace e Interfaz de Usuario (`ProjectBudget`)**:
+   - `src/features/materials/components/project-budget.tsx`:
+     * 5 tarjetas de métricas alineadas a las definiciones del plan: Autorizado, Ejecutado, Disponible, Comprometido y Entregado a obra.
+     * Alerta proactiva si existen compras en `blocked_budget` con botón de acción directa "Solicitar ampliación".
+     * Pestaña interactiva de "Historial de Cambios" que muestra la cronología append-only de modificaciones de presupuesto con usuario, montos y motivos.
+     * Pestaña de "Ampliaciones de Presupuesto" con visualización de documento de respaldo y compras vinculadas.
+     * Formulario modal de solicitud de ampliación con carga de documento de respaldo obligatorio y selector de compras bloqueadas.
+     * Formulario modal de configuración de presupuesto con justificación obligatoria $\ge 10$ caracteres.
+     * Controles de decisión con validación visual y bloqueo de auto-aprobación (SoD).
+4. **Pruebas Automatizadas**:
+   - Suite `tests/budget-phase8.test.ts` con PGlite validando: motivo $\ge 10$ caracteres en `budget.set` con registro en historial, rechazo de solicitud sin documento de respaldo, SoD en aprobación de ampliación, rechazo con motivo $\ge 10$ caracteres, retención de compras en `blocked_budget` al superar presupuesto, vinculación con solicitud de ampliación, **reactivación automática a `pending_verification` tras aprobación de ampliación**, imputación correcta a Ejecutado (`spent`), y verificación de que las entregas a tareas NO duplican el gasto ejecutado.
+   - **38 pruebas globales pasando al 100%**.
+
