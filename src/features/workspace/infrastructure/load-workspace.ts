@@ -1,8 +1,9 @@
 import 'server-only';
+import { cache } from 'react';
 import { requireUser } from '@/features/auth/application/session';
 import { getSupabaseConfig } from '@/lib/supabase/config';
 import type { WorkspaceData, Row, Grant } from '../domain/types';
-export async function loadWorkspace(): Promise<WorkspaceData> {
+async function fetchWorkspace(): Promise<WorkspaceData> {
   const empty: WorkspaceData = { connected: false, userId: '', userName: 'Visitante', grants: [], organizations: [], projects: [], tasks: [], materials: [], inventory: [], requests: [], requestItems: [], history: [], deliveries: [], deliveryItems: [], returns: [], returnItems: [], usageReports: [], usageReportItems: [], requestBalances: [], approvals: [], documents: [], diagrams: [], areas: [], warehouses: [], members: [], profiles: [], assignees: [], summaries: [], roles: [], notifications: [], errors: [], projectMembers: [], registeredUsers: [], registrationEnabled: Boolean(process.env.SUPABASE_SECRET_KEY) };
   if (!getSupabaseConfig()) return empty;
   const { client, user } = await requireUser();
@@ -82,3 +83,5 @@ export async function loadWorkspace(): Promise<WorkspaceData> {
   }));
   return result;
 }
+
+export const loadWorkspace = cache(fetchWorkspace);

@@ -17,6 +17,10 @@ export function TaskDelivery({task:initialTask,data,organizationId,focusReview=f
  const {manager,worker,reviewer,pending,canReview}=taskReviewAccess(task,data);
  const historyRef=useRef<HTMLDivElement>(null);const automaticRef=useRef<HTMLDivElement>(null);const reviewRef=useRef<HTMLFormElement>(null);
  const [decision,setDecision]=useState('approved');
+ const [reviewMode,setReviewMode]=useState<'remote'|'presencial'>('remote');
+ const [fieldInspector,setFieldInspector]=useState(data.userName||'');
+ const [fieldChecks,setFieldChecks]=useState({physical:true,criteria:true,materials:true});
+ const [fieldAssessment,setFieldAssessment]=useState<'favorable'|'observaciones'|'rechazado'>('favorable');
  useEffect(()=>{if(focusReview&&canReview){const frame=requestAnimationFrame(()=>historyRef.current?.scrollIntoView({block:'start'}));return()=>cancelAnimationFrame(frame);}},[focusReview,canReview]);
  const editable=['pending','in_progress','blocked','needs_changes'].includes(String(task.status_code));
  const deliveries=(data.taskSubmissions??[]).filter(s=>s.task_id===task.id).sort((a,b)=>String(b.submitted_at).localeCompare(String(a.submitted_at)));
@@ -39,7 +43,114 @@ export function TaskDelivery({task:initialTask,data,organizationId,focusReview=f
 
  {pending&&worker&&<p className="notice">Tu entrega está en revisión. El jefe o revisor decidirá si cumple los criterios.</p>}
  <div ref={historyRef} className="review-evidence-section"><h4>Historial de entregas ({deliveries.length})</h4>{deliveries.map((s,i)=><article className="delivery-history" key={String(s.id)}><div className="task-delivery-heading"><strong>Entrega {deliveries.length-i}</strong><span className={'status status-'+s.status}>{s.status==='pending'?'Pendiente de revisión':s.status==='approved'?'Avance validado':'Por corregir'}</span></div><p className="delivery-percent">Avance solicitado: <strong>{s.requested_progress??100} %</strong>{s.confirmed_progress!=null&&<> · Validado: <strong>{s.confirmed_progress} %</strong></>}</p>{s.preferred_reviewer_member_id&&<p className="form-help">Revisión solicitada a: {String(data.profiles.find(p=>p.id===data.members.find(m=>m.id===s.preferred_reviewer_member_id)?.user_id)?.display_name??'Supervisor')}</p>}<small className="muted">{name(s.submitted_by)} · {date(s.submitted_at)}</small><p className="task-full-description">{s.summary}</p>{s.status!=="pending"&&<details className="automatic-review-history"><summary>Consultar comprobaciones automáticas</summary><AutomaticReviewPanel submission={s} evidence={(data.taskEvidence??[]).filter(f=>f.submission_id===s.id)}/></details>}<details><summary>Criterios al entregar</summary><p className="task-full-description">{s.criteria_snapshot}</p></details><div className="delivery-file-list">{(data.taskEvidence??[]).filter(f=>f.submission_id===s.id).map(f=><button key={String(f.id)} className="button secondary small" disabled={busy} onClick={()=>start(async()=>{try{if(!data.connected){setMessage('Esta evidencia es ilustrativa. En tu sesión conectada puedes abrir la foto real de la entrega.');return;}const result=await evidenceUrl(String(f.id));if(result.ok)setFileView({url:result.url,mime:result.mime,name:result.name});else setMessage(result.message);}catch{setMessage('No se pudo abrir la evidencia.');}})}>{f.mime_type?.toString().startsWith('image/')?'Ver foto: ':f.mime_type?.toString().startsWith('video/')?'Ver video: ':'Ver archivo: '}{f.file_name}</button>)}</div>{s.reviewed_by&&<div className="delivery-review-note"><strong>Revisado por {name(s.reviewed_by)} · {date(s.reviewed_at)}</strong><p className="task-full-description">{s.review_comment||'Conformidad registrada.'}</p></div>}</article>)}{!deliveries.length&&<p className="muted">Todavía no hay entregas registradas.</p>}</div>
- {pending&&canReview&&<form ref={reviewRef} className="delivery-review" onSubmit={e=>{e.preventDefault();run('task.review',{...Object.fromEntries(new FormData(e.currentTarget)),decision,submission_id:pending.id});}}><h4>Revisión manual del supervisor</h4><p>Comprueba la explicación y las evidencias antes de decidir. Puedes aprobar o pedir correcciones independientemente de las observaciones automáticas.</p><div className="review-decision-options" role="group" aria-label="Decisión de revisión"><button type="button" aria-pressed={decision==='approved'} className={decision==='approved'?'button primary':'button secondary'} onClick={()=>setDecision('approved')}>Aprobar avance</button><button type="button" aria-pressed={decision==='needs_changes'} className={decision==='needs_changes'?'button primary':'button secondary'} onClick={()=>setDecision('needs_changes')}>Solicitar correcciones</button></div><label>Porcentaje comprobado (%)<input name="confirmed_progress" type="number" required={decision==='approved'} disabled={decision==='needs_changes'} min={Number(task.progress)} max={Number(pending.requested_progress??100)} step={1} defaultValue={Number(pending.requested_progress??100)}/></label><label className="delivery-checkbox"><input type="checkbox" name="evidence_checked" required/>He revisado las fotos o archivos adjuntos y sustentan mi decisión.</label><label>Observaciones<textarea name="comment" required={decision==='needs_changes'} minLength={decision==='needs_changes'?5:undefined} rows={3} maxLength={5000} placeholder="Indica qué debe corregirse o registra tu conformidad."/></label><button className="button primary" disabled={busy}>{busy?'Registrando…':decision==='approved'?'Confirmar aprobación del avance':'Devolver para corregir'}</button></form>}
+ {pending&&canReview&&<form ref={reviewRef} className="delivery-review" onSubmit={e=>{
+    e.preventDefault();
+    const fd=new FormData(e.currentTarget);
+    const rawComment=String(fd.get('comment')||'').trim();
+    let finalComment=rawComment;
+    if(reviewMode==='presencial'){
+      const checksText=[
+        fieldChecks.physical?'✓ Instalación física verificada en sitio':'! Trabajo no comprobado en sitio',
+        fieldChecks.criteria?'✓ Criterios técnicos corroborados en persona':'! Criterios con observaciones en campo',
+        fieldChecks.materials?'✓ Insumos instalados comprobados':'! Insumos pendientes de conciliar'
+      ].join(' | ');
+      const prefix=`[INSPECCIÓN PRESENCIAL EN SITIO]\nEvaluador en campo: ${fieldInspector||'Supervisor autorizado'}\nDictamen de campo: ${fieldAssessment==='favorable'?'CONFORME EN SITIO':fieldAssessment==='observaciones'?'CONFORME CON OBSERVACIONES MENORES':'NO CONFORME'}\nVerificación física: ${checksText}\n`;
+      finalComment=prefix+(rawComment?`Notas adicionales: ${rawComment}`:'Conformidad presencial en obra.');
+    }
+    run('task.review',{
+      ...Object.fromEntries(fd),
+      decision,
+      comment:finalComment,
+      evidence_checked:fd.get('evidence_checked')==='on'||reviewMode==='presencial'?'on':'',
+      submission_id:pending.id
+    });
+  }}>
+    <div className="task-delivery-heading">
+      <h4>Revisión y dictamen del supervisor</h4>
+      <div className="view-switch" role="tablist" aria-label="Modo de evaluación">
+        <button type="button" className={reviewMode==='remote'?'selected':''} onClick={()=>setReviewMode('remote')}>
+          Revisión digital
+        </button>
+        <button type="button" className={reviewMode==='presencial'?'selected':''} onClick={()=>setReviewMode('presencial')}>
+          Evaluación presencial en sitio
+        </button>
+      </div>
+    </div>
+    
+    {reviewMode==='presencial' ? (
+      <div className="field-inspection-box" style={{background:'var(--subtle)',border:'1px solid var(--line)',borderRadius:'10px',padding:'16px',display:'grid',gap:'12px'}}>
+        <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:'10px',flexWrap:'wrap'}}>
+          <strong>Constatación física in-situ del avance</strong>
+          <span className="tag">Modo auditoría de campo</span>
+        </div>
+        <p className="form-help">Como evaluador presencial, valida los trabajos ejecutados directamente en el frente de obra o instalación.</p>
+        
+        <label>
+          Nombre / Cargo del Evaluador Presencial:
+          <input type="text" value={fieldInspector} onChange={e=>setFieldInspector(e.target.value)} placeholder="Ej. Ing. Carlos Ramos - Supervisor de Calidad"/>
+        </label>
+
+        <fieldset style={{border:'1px solid var(--line)',borderRadius:'8px',padding:'12px',background:'var(--surface)',display:'grid',gap:'8px'}}>
+          <legend style={{fontSize:'11px',fontWeight:600,color:'var(--muted)',padding:'0 6px'}}>Controles físicos obligatorios en campo</legend>
+          <label className="delivery-checkbox">
+            <input type="checkbox" checked={fieldChecks.physical} onChange={e=>setFieldChecks(c=>({...c,physical:e.target.checked}))}/>
+            Verificación física de la ejecución realizada directamente en sitio.
+          </label>
+          <label className="delivery-checkbox">
+            <input type="checkbox" checked={fieldChecks.criteria} onChange={e=>setFieldChecks(c=>({...c,criteria:e.target.checked}))}/>
+            Criterios de calidad y aceptación corroborados en persona.
+          </label>
+          <label className="delivery-checkbox">
+            <input type="checkbox" checked={fieldChecks.materials} onChange={e=>setFieldChecks(c=>({...c,materials:e.target.checked}))}/>
+            Materiales e insumos instalados coinciden con lo reportado.
+          </label>
+        </fieldset>
+
+        <div style={{display:'grid',gap:'6px'}}>
+          <span style={{fontSize:'11px',fontWeight:600,color:'var(--muted)'}}>Dictamen de campo:</span>
+          <div className="review-decision-options">
+            <button type="button" className={fieldAssessment==='favorable'?'button primary small':'button secondary small'} onClick={()=>{setFieldAssessment('favorable');setDecision('approved');}}>
+              ✓ Conforme en sitio
+            </button>
+            <button type="button" className={fieldAssessment==='observaciones'?'button primary small':'button secondary small'} onClick={()=>{setFieldAssessment('observaciones');setDecision('approved');}}>
+              ! Con observaciones menores
+            </button>
+            <button type="button" className={fieldAssessment==='rechazado'?'button danger small':'button secondary small'} onClick={()=>{setFieldAssessment('rechazado');setDecision('needs_changes');}}>
+              ✗ No conforme (Corregir)
+            </button>
+          </div>
+        </div>
+      </div>
+    ) : (
+      <p>Comprueba la explicación y las evidencias digitales antes de decidir. Puedes aprobar o pedir correcciones independientemente de las comprobaciones automáticas.</p>
+    )}
+
+    <div className="review-decision-options" role="group" aria-label="Decisión de revisión">
+      <button type="button" aria-pressed={decision==='approved'} className={decision==='approved'?'button primary':'button secondary'} onClick={()=>setDecision('approved')}>
+        Aprobar avance validado
+      </button>
+      <button type="button" aria-pressed={decision==='needs_changes'} className={decision==='needs_changes'?'button primary':'button secondary'} onClick={()=>setDecision('needs_changes')}>
+        Solicitar correcciones
+      </button>
+    </div>
+
+    <label>Porcentaje comprobado (%):
+      <input name="confirmed_progress" type="number" required={decision==='approved'} disabled={decision==='needs_changes'} min={Number(task.progress)} max={Number(pending.requested_progress??100)} step={1} defaultValue={Number(pending.requested_progress??100)}/>
+    </label>
+
+    <label className="delivery-checkbox">
+      <input type="checkbox" name="evidence_checked" defaultChecked={reviewMode==='presencial'} required={reviewMode==='remote'}/>
+      {reviewMode==='presencial' ? 'Doy fe de haber constatado físicamente los trabajos en el lugar de la tarea.' : 'He revisado las fotos o archivos adjuntos y sustentan mi decisión.'}
+    </label>
+
+    <label>Observaciones de la evaluación:
+      <textarea name="comment" required={decision==='needs_changes'} minLength={decision==='needs_changes'?5:undefined} rows={3} maxLength={4500} placeholder={reviewMode==='presencial'?'Indica notas del recorrido de obra, condiciones encontradas o plazo de subsanación.':'Indica qué debe corregirse o registra tu conformidad.'}/>
+    </label>
+
+    <button className="button primary" disabled={busy}>
+      {busy?'Registrando…':decision==='approved'?'Confirmar aprobación del avance':'Devolver para corregir'}
+    </button>
+  </form>}
  {fileView&&<Dialog title={fileView.name} wide onClose={()=>setFileView(null)}><div className="evidence-preview">{fileView.mime.startsWith('image/')?<img src={fileView.url} alt={fileView.name}/>:fileView.mime.startsWith('video/')?<video src={fileView.url} controls preload="metadata"/>:<iframe src={fileView.url} title={fileView.name}/>}<a className="button secondary" href={fileView.url} target="_blank" rel="noreferrer">Abrir archivo en otra pestaña</a><p className="form-help">El enlace de acceso vence en 10 minutos.</p></div></Dialog>}
  </section>;
 }
