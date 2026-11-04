@@ -1,68 +1,94 @@
-# Flujo operativo de materiales
+# Flujo operativo de materiales — Nexo
 
-## 1. Registro e ingreso
+Este documento describe el flujo completo, trazable y auditable de materiales en Nexo, implementado tras la reorganización integral del sistema.
 
-El responsable de almacén crea el material con categoría, unidad de medida,
-ubicación y stock mínimo. Cada cantidad inicial o compra genera un movimiento de
-entrada; nunca se cambia el saldo sin dejar un movimiento asociado.
+---
 
-## 2. Solicitud
+## 1. Entrada de materiales: Compras con comprobante
+- **Módulo:** `/materiales/compras`
+- **Requisito mandatorio:** Ningún material ni costo ingresa al sistema sin comprobante de pago digital verificado (Factura, Boleta, Guía de Remisión o Recibo).
+- **Validaciones:**
+  * Serie y número de comprobante con validación anti-duplicados por proveedor (`supplier_tax_id`).
+  * Hash SHA-256 del comprobante para impedir reutilización del mismo archivo en múltiples compras activas.
+  * Compras históricas migradas se identifican explícitamente con `legacy_without_voucher = true`.
+- **Verificación en dos pasos (Separación de Funciones - SoD):**
+  * Quien registra la compra no puede aprobarla.
+  * La aprobación es realizada por un Administrador o Jefe de Proyecto.
+  * Al aprobarse, se actualiza el costo promedio/estándar del material, se genera el movimiento `purchase` y se imputa automáticamente al gasto ejecutado del proyecto (`project_material_costs`).
+  * Si el monto de la compra excede el saldo presupuestal disponible del proyecto, la compra queda retenida en estado `blocked_budget` hasta que se apruebe una ampliación de presupuesto.
 
-Un miembro selecciona un proyecto autorizado, material, cantidad, fecha requerida
-y justificación. La solicitud conserva al solicitante, la tarea relacionada y los
-archivos de sustento.
+---
 
-## 3. Validación y aprobación
+## 2. Solicitudes de materiales y vales de salida
+- **Módulo:** `/solicitudes`
+- **Registro:**
+  * El colaborador o solicitante registra los ítems requeridos indicando si corresponden a una tarea del proyecto o a uso general de obra (justificación obligatoria $\ge 10$ caracteres).
+  * No se permite auto-aprobación (SoD): el solicitante nunca puede aprobar su propia solicitud.
+- **Aprobación y Reserva:**
+  * El Jefe de Proyecto aprueba (pudiendo reducir cantidades según necesidad de obra).
+  * La reserva de stock se ejecuta atómicamente con bloqueo transaccional (`FOR UPDATE`), asegurando que no se reserve más de lo físicamente disponible.
+- **Despacho y Vale de salida correlativo:**
+  * El almacenero despacha generando un **Vale de Salida** numerado atómico continuo (`VS-YYYY-NNNNNN`).
+  * Se genera un código de confirmación secreto de 6 dígitos (cuyo hash se almacena en base de datos; nunca en texto plano).
+  * Entrega con ventana de validez de 72 horas y bloqueo automático al 5to intento fallido.
+  * Para materiales clasificados como retornables/herramientas, es obligatoria la fecha límite de devolución.
 
-El sistema comprueba disponibilidad. El aprobador revisa necesidad, cantidad,
-costo y presupuesto. Puede aprobar, rechazar o devolver para corrección. El
-solicitante no puede aprobar su propio pedido.
+---
 
-## 4. Reserva
+## 3. Consumo, Devoluciones y Conciliación
+- **Módulos:** `/solicitudes` y `/materiales/devoluciones`
+- **Informe de consumo:**
+  * El solicitante declara el consumo real vinculado a la tarea.
+  * Un supervisor ($\neq$ solicitante) verifica y aprueba el informe.
+  * Validación: `consumo + ya_reportado <= entregado - devuelto`.
+- **Devoluciones de obra:**
+  * El solicitante registra la devolución y el almacenero verifica físicamente lo recibido, emitiendo un **Vale de Devolución** (`VD-YYYY-NNNNNN`).
+  * **Material en buen estado:** se reintegra al stock disponible (`return_in`).
+  * **Material dañado o inservible:** no vuelve al stock disponible; genera automáticamente un ajuste de baja pendiente de aprobación (`AJ-YYYY-NNNNNN`) con evidencia fotográfica obligatoria.
+- **Regla de oro de la conciliación:**
+  $$\text{Entregado} = \text{Consumido (verificado)} + \text{Devuelto buen estado} + \text{Devuelto dañado / merma aprobada}$$
+  * Una solicitud solo se cierra cuando la diferencia no justificada es exactamente cero.
+  * Si existe diferencia, la solicitud muestra "Pendiente de justificar: X unidades" y no puede cerrarse sin justificación formal aprobada por un Administrador.
 
-Al aprobar, la cantidad pasa de disponible a reservada para impedir que otra
-solicitud utilice el mismo stock. La existencia física total todavía no cambia.
+---
 
-## 5. Entrega
+## 4. Ajustes de inventario y traslados entre almacenes
+- **Módulo:** `/materiales/ajustes`
+- **Ajustes de inventario:**
+  * Motivos: `physical_count`, `damage`, `loss`, `expiry`, `error_correction`, `return_damage`.
+  * Evidencia documental o fotográfica **obligatoria** para bajas por daño, pérdida o vencimiento.
+  * El stock disponible nunca puede quedar negativo.
+  * Aprobación con SoD (aprobador $\neq$ solicitante).
+  * Numeración correlativa oficial: `AJ-YYYY-NNNNNN`.
+- **Traslados entre almacenes:**
+  * Estado **en tránsito** (`in_transit`): al despachar desde el almacén origen, el stock se descuenta de origen pero no ingresa a destino hasta su recepción física, evitando que el material se duplique o desaparezca contablemente.
+  * Numeración correlativa oficial: `TR-YYYY-NNNNNN`.
+  * Recepción con discrepancias: si las cantidades recibidas difieren de las despachadas, el sistema genera automáticamente un ajuste pendiente por la merma en tránsito.
 
-Almacén registra quién entrega, quién recibe, fecha, cantidad real y evidencia.
-La cantidad entregada sale del stock físico y de la reserva.
+---
 
-## 6. Uso o devolución
+## 5. Presupuesto y ampliaciones de obra
+- **Definiciones formales únicas:**
+  * **Autorizado:** Presupuesto vigente del proyecto.
+  * **Ejecutado:** Suma de compras aprobadas (`project_material_costs`) menos anulaciones.
+  * **Disponible:** `Autorizado - Ejecutado`.
+  * **Comprometido** (informativo): Valor de solicitudes aprobadas pendientes de entrega.
+  * **Entregado a obra** (informativo): Valor de materiales entregados a tareas; **no duplica el gasto ejecutado**.
+- **Historial append-only:**
+  * Toda modificación de presupuesto deja registro inmutable en `project_budget_history` con usuario, montos y motivo $\ge 10$ caracteres.
+- **Ampliaciones de presupuesto:**
+  * Exigen documento de respaldo digital obligatorio (cotización, informe técnico de mercado).
+  * Aprobación con SoD (Administrador $\neq$ solicitante).
+  * **Reactivación automática:** Al aprobar una ampliación vinculada a una compra retenida por presupuesto (`blocked_budget`), la compra pasa automáticamente a `pending_verification` para su pronta atención.
 
-Los consumibles requieren un reporte de uso. Los equipos prestables requieren
-devolución y estado de conservación. Una devolución genera un movimiento de
-entrada y cualquier daño queda como incidencia.
+---
 
-## 7. Cierre
-
-La solicitud se cierra cuando se confirma el consumo o la devolución. El historial
-completo permanece disponible para auditoría y reportes.
-
-## Estados recomendados
-
-```text
-Borrador → Pendiente → Aprobada → Reservada → Entregada → Cerrada
-               ├── Rechazada
-               └── Requiere corrección
-```
-
-## Registros principales
-
-```text
-materials
-material_categories
-warehouses
-material_stock
-material_requests
-material_request_items
-material_approvals
-material_deliveries
-material_usage_reports
-material_returns
-material_stock_movements
-```
-
-El saldo visible debe calcularse desde movimientos o actualizarse mediante una
-operación transaccional. Así se evita que el inventario y el historial presenten
-valores diferentes.
+## 6. Reportes auditables del flujo
+- **Cronograma y atrasos:** Tareas vencidas, por vencer y proyectos con retraso.
+- **Carga por responsable:** Tareas abiertas, avance promedio y carga por colaborador.
+- **Compras con comprobante:** Listado fiscal completo con RUC, tipo/serie/número, verificador y archivo comprobante.
+- **Compras sin comprobante:** Compras históricas marcadas `legacy_without_voucher`.
+- **Conciliación de materiales:** Balance cuadratura por solicitud (entregado, consumido, devuelto, diferencias).
+- **Retornables pendientes:** Quién tiene qué equipo o herramienta, desde cuándo y días de atraso.
+- **Auditoría de aprobaciones:** Historial cronológico append-only con actor, fecha, motivo y decisión.
+- **Exportación CSV segura:** Todas las exportaciones implementan protección contra inyección de fórmulas (`=`, `+`, `-`, `@`, `\t`, `\r`).

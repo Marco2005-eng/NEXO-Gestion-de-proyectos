@@ -336,9 +336,9 @@ flowchart TD
 
 ## 8. Pruebas Automatizadas y Aseguramiento de Calidad
 
-El proyecto dispone de un banco de pruebas exhaustivo ejecutado mediante `tsx --test`:
+El proyecto dispone de un banco de pruebas exhaustivo ejecutado mediante `tsx --test` sobre `PGlite` en memoria:
 
-* **28 suites de pruebas automatizadas pasando al 100%**:
+* **39 suites de pruebas automatizadas pasando al 100%**:
   - `interface-workflows.test.ts`: Validación de PostgreSQL embebido (`pglite`), permisos, aprobación, reservas y transacciones atómicas.
   - `material-flow.test.ts`: Flujo completo de entrega parcial, recepción con código, reporte de consumo, devoluciones y kardex.
   - `material-investment.test.ts`: Comprobación de que las compras consumen presupuesto y las entregas a tareas no duplican costos.
@@ -347,6 +347,17 @@ El proyecto dispone de un banco de pruebas exhaustivo ejecutado mediante `tsx --
   - `document-access.test.ts`: Acceso restringido por destinatarios y control estricto de versiones.
   - `workspace-selection.test.ts`: Persistencia de selección de proyectos y tolerancia a configuraciones dañadas.
   - `report-rows.test.ts` & `common-areas.test.ts`: Cálculo de métricas y sanitización de CSV frente a ataques de inyección.
+  - `audit-events.test.ts`: Verificación de tabla append-only, inmutabilidad y registro de transiciones de estado.
+  - `roles-templates.test.ts`: 5 plantillas predefinidas de rol y control del interruptor `materials_enabled`.
+  - `task-progress.test.ts`: Responsable único, avance por supervisor, Kanban seguro, SoD y ponderación del proyecto.
+  - `alerts.test.ts`: Motor de 8 reglas de alertas tempranas con umbrales calculados y silenciamiento (`snooze`).
+  - `pending-actions.test.ts`: Bandeja unificada de pendientes con SoD y aislamiento por rol.
+  - `purchase-voucher.test.ts`: Comprobantes tributarios obligatorios, anti-duplicados por serie/número y hash SHA-256, SoD, retención por déficit presupuestal y anulación compensatoria.
+  - `material-request-flow.test.ts`: Solicitudes, vales correlativos `VS-YYYY-NNNNNN`, código hash de confirmación y bloqueo por 5 reintentos.
+  - `material-return-usage.test.ts`: Informes de consumo, vales de devolución `VD-YYYY-NNNNNN`, conciliación matemática e inmutabilidad tras cierre.
+  - `inventory-adjustments.test.ts`: Ajustes `AJ-YYYY-NNNNNN` con evidencia obligatoria en daño/pérdida, y traslados `TR-YYYY-NNNNNN` con stock en tránsito.
+  - `budget-phase8.test.ts`: Historial append-only de presupuesto, ampliaciones con sustento obligatorio y reactivación de compras bloqueadas.
+  - `documents-reports-phase9.test.ts`: Documentos con categoría, vinculación de tarea, vencimiento, alerta `document_expiring` y 7 nuevos reportes auditables con protección anti-fórmulas.
 
 ---
 
@@ -371,22 +382,31 @@ SUPABASE_SECRET_KEY=tu-clave-service-role
 # 1. Instalar dependencias
 npm install
 
-# 2. Verificar tipos de TypeScript
+# 2. Verificar tipos de TypeScript (0 errores)
 npm run typecheck
 
-# 3. Ejecutar suite de pruebas unitarias y de integración
+# 3. Ejecutar las 39 suites de pruebas unitarias y de integración
 npm test
 
 # 4. Iniciar servidor de desarrollo
 npm run dev
 
-# 5. Compilar para producción
+# 5. Compilar para producción con Turbopack
 npm run build
 npm start
 ```
 
-### Configuración Inicial de la Base de Datos
-En el SQL Editor de Supabase, ejecutar en orden:
-1. `supabase/01_instalar_nexo.sql` (Esquema relacional base y tablas).
-2. `supabase/02_crear_administrador.sql` (Organización inicial y cuenta maestra).
-3. `supabase/migrations/` o scripts `05` al `22` para habilitar el flujo completo de almacenes, inspecciones de tareas y documentos privados.
+### Configuración de la Base de Datos
+En el SQL Editor de Supabase, ejecutar en orden cronológico:
+1. Migraciones históricas base: `supabase/01_instalar_nexo.sql` hasta `supabase/22_materiales_flujo_completo.sql`.
+2. Migraciones de la Reorganización:
+   - `supabase/23_auditoria_eventos.sql`
+   - `supabase/24_roles_plantillas_y_pendientes.sql`
+   - `supabase/25_tareas_avance_y_cronograma.sql`
+   - `supabase/26_alertas_sistema.sql`
+   - `supabase/27_compras_con_comprobante.sql`
+   - `supabase/28_solicitudes_y_vales_salida.sql`
+   - `supabase/29_devoluciones_consumo_conciliacion.sql`
+   - `supabase/30_ajustes_y_traslados.sql`
+   - `supabase/31_presupuesto_y_ampliaciones.sql`
+   - `supabase/32_documentos_y_alertas_vencimiento.sql`
