@@ -29,7 +29,7 @@ export async function mutateWorkspace(kind: string, payload: Record<string, unkn
       if(error)return {ok:false,message:['PGRST202','42883'].includes(error.code)?'Ejecuta supabase/15_materiales_excel_solicitudes.sql antes de importar.':error.message};
       revalidatePath('/','layout');return {ok:true,message:'Materiales importados. Existencias y precios actualizados.'};
     }
-    if (['request.deliver','request.receive','request.regenerate_code','request.cancel','request.release_reservation','request.return','request.usage','request.close'].includes(kind)) {
+    if (['request.deliver','request.receive','request.regenerate_code','request.cancel','request.release_reservation','request.return','request.return_verify','request.usage','request.usage_verify','request.close'].includes(kind)) {
       const command = kind.slice('request.'.length);
       const flowPayload = { ...payload, request_id: payload.request_id ?? payload.id };
       const { data, error } = await client.rpc('nexo_material_flow', { p_command: command, p_payload: flowPayload });
@@ -38,7 +38,7 @@ export async function mutateWorkspace(kind: string, payload: Record<string, unkn
         return { ok: false, message: error.message };
       }
       revalidatePath('/', 'layout');
-      const messages: Record<string, string> = { deliver: 'Entrega registrada y vale emitido. Comparte el código con el solicitante.', receive: 'Recepción confirmada.', regenerate_code: 'Código regenerado correctamente. Comparte el nuevo código con el solicitante.', release_reservation: 'Reserva liberada.', return: 'Devolución registrada.', usage: 'Consumo reportado.', cancel: 'Solicitud cancelada y reservas liberadas.', close: 'Solicitud cerrada.' };
+      const messages: Record<string, string> = { deliver: 'Entrega registrada y vale emitido. Comparte el código con el solicitante.', receive: 'Recepción confirmada.', regenerate_code: 'Código regenerado correctamente. Comparte el nuevo código con el solicitante.', release_reservation: 'Reserva liberada.', return: 'Devolución registrada.', return_verify: 'Devolución verificada y existencias actualizadas en almacén.', usage: 'Consumo reportado.', usage_verify: 'Reporte de consumo verificado.', cancel: 'Solicitud cancelada y reservas liberadas.', close: 'Solicitud cerrada.' };
       return { ok: true, message: messages[command] ?? 'Operación registrada correctamente.', data: (data ?? {}) as Record<string, unknown> };
     }
     if (['request.update','request.create','request.submit','request.decide','request.reserve'].includes(kind)) {

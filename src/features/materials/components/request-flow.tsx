@@ -6,6 +6,7 @@ import {Dialog} from '@/features/workspace/components/dialog';
 import {date,label} from '@/features/workspace/components/labels';
 import {Icon} from '@/components/shared/icon';
 import {DeliveryVoucherModal} from './delivery-voucher-modal';
+import {ReturnVoucherModal} from './return-voucher-modal';
 export type RequestFlowMode='deliver'|'receive'|'return'|'usage'|'cancel'|'close';
 const titles:Record<RequestFlowMode,string>={
  deliver:'Registrar entrega de materiales',receive:'Confirmar recepción',return:'Registrar devolución',
@@ -49,7 +50,15 @@ export function RequestFlow({mode,request,data,connected,onClose,onSaved}:{mode:
  const [deliveryQuantities,setDeliveryQuantities]=useState<Record<string,string>>(()=>Object.fromEntries(deliverable.map(row=>[String(row.item.id),String(row.reserved)])));
  const [returnableDueDates,setReturnableDueDates]=useState<Record<string,string>>({});
  const [showVoucherModal,setShowVoucherModal]=useState(false);
+ const [showReturnModal,setShowReturnModal]=useState(false);
+ const [lastReturn,setLastReturn]=useState<Row|null>(null);
+ const [rejectionReason,setRejectionReason]=useState('');
+ const [showRejectUsageModal,setShowRejectUsageModal]=useState(false);
  const [regeneratedCode,setRegeneratedCode]=useState<string|null>(null);
+ const unjustifiedDiff = stats.reduce((sum, row) => sum + Math.max(0, row.delivered - (row.used + row.returned)), 0);
+ const isAdmin = data.platformAdmin || data.grants.some(g => g.codes.includes('organization.manage'));
+ const currentMember = data.members.find(m => m.user_id === data.userId);
+ const canVerifyUsage = Boolean(usageReport && usageReport.reported_by_member_id !== currentMember?.id && (data.platformAdmin || data.grants.some(g => g.codes.includes('task.review') || g.codes.includes('material.approve') || g.codes.includes('project.manage') || g.codes.includes('organization.manage'))));
  const [deliveryId,setDeliveryId]=useState(String(pendingDeliveries[0]?.id??''));const [code,setCode]=useState('');
  const [returnQuantities,setReturnQuantities]=useState<Record<string,string>>({});const [conditions,setConditions]=useState<Record<string,string>>({});
  const [usageQuantities,setUsageQuantities]=useState<Record<string,string>>(()=>Object.fromEntries(consumable.map(row=>[String(row.item.id),'0'])));
@@ -111,8 +120,23 @@ export function RequestFlow({mode,request,data,connected,onClose,onSaved}:{mode:
   if(!lines.length){setError('Ingresa al menos una cantidad a devolver.');return;}
   if(lines.some(line=>line.quantity>num(returnable.find(row=>String(row.item.id)===line.request_item_id)?.pendingReturn))){setError('Una cantidad supera lo pendiente de devolver.');return;}
   setBusy(true);
-  try{const notes=String(new FormData(event.currentTarget).get('notes')??'');const result=await mutateWorkspace('request.return',{id:request.id,items:lines,notes});if(!result.ok){setError(result.message);return;}onSaved(result.message);onClose();}
-  catch{setError('No se pudo registrar la devolución.');}
+  try{
+   const notes=String(new FormData(event.currentTarget).get('notes')??'');
+   const result=await mutateWorkspace('request.return',{id:request.id,items:lines,notes});
+   if(!result.ok){setError(result.message);return;}
+   const ret=data.returns.find(r=>r.id===result.data?.id)??{
+     id:String(result.data?.id??''),
+     voucher_number:String(result.data?.voucher_number??'VD-EXITO'),
+     organization_id:request.organization_id??null,
+     request_id:request.id??null,
+     warehouse_id:deliveryWarehouses[0]??'',
+     returned_by_member_id:data.members.find(m=>m.user_id===data.userId)?.id??null,
+     status:String(result.data?.status??'registered'),
+     returned_at:new Date().toISOString()
+   };
+   setLastReturn(ret);
+   onSaved(result.message);
+  }catch{setError('No se pudo registrar la devolución.');}
   finally{setBusy(false);}
  }
  async function submitUsage(event:React.FormEvent<HTMLFormElement>){
@@ -143,9 +167,28 @@ export function RequestFlow({mode,request,data,connected,onClose,onSaved}:{mode:
   finally{setBusy(false);}
  }
  async function submitClose(event:React.FormEvent<HTMLFormElement>){
-  event.preventDefault();if(previewBlocked())return;setError('');setBusy(true);
-  try{const result=await mutateWorkspace('request.close',{id:request.id});if(!result.ok){setError(result.message);return;}onSaved(result.message);onClose();}
-  catch{setError('No se pudo cerrar la solicitud.');}
+  event.preventDefault();if(previewBlocked())return;setError('');
+  const justification = String(new FormData(event.currentTarget).get('justification')??'');
+  if(unjustifiedDiff>0&&justification.trim().length<10){
+    setError('Para cerrar una solicitud con diferencias se requiere una justificación de al menos 10 caracteres.');
+    return;
+  }
+  setBusy(true);
+  try{
+   const result=await mutateWorkspace('request.close',{id:request.id,justification:justification.trim()||undefined});
+   if(!result.ok){setError(result.message);return;}
+   onSaved(result.message);onClose();
+  }catch{setError('No se pudo cerrar la solicitud.');}
+  finally{setBusy(false);}
+ }
+ async function handleVerifyUsage(decision:'verified'|'rejected', reason?:string){
+  if(!usageReport)return;
+  setBusy(true);setError('');
+  try{
+   const result=await mutateWorkspace('request.usage_verify',{usage_report_id:usageReport.id,decision,reason});
+   if(!result.ok){setError(result.message);return;}
+   onSaved(result.message);onClose();
+  }catch{setError('No se pudo verificar el informe de consumo.');}
   finally{setBusy(false);}
  }
  function footer(cancel='Cancelar',submit='Guardar',disabled=false){return <div className="dialog-footer"><button type="button" className="button secondary" disabled={busy} onClick={onClose}>{cancel}</button>{submit&&<button className="button primary" disabled={busy||disabled}>{busy?'Guardando...':submit}</button>}</div>;}
@@ -239,14 +282,48 @@ export function RequestFlow({mode,request,data,connected,onClose,onSaved}:{mode:
     </>}
     {!pendingDeliveries.length&&footer('Cerrar','')}
    </form>}
-   {mode==='return'&&<form onSubmit={submitReturn}>
+   {mode==='return'&&(lastReturn?(
+    <div className="notice" style={{background:'#dcfce7',color:'#15803d',borderColor:'#86efac'}}>
+     <strong>Devolución registrada correctamente</strong>
+     <p>Vale generado: <strong>{String(lastReturn.voucher_number)}</strong></p>
+     <p style={{margin:'6px 0 0'}}>El material quedará en espera de verificación física en almacén.</p>
+     <div style={{marginTop:12,display:'flex',gap:8}}>
+      <button type="button" className="button primary small" onClick={()=>setShowReturnModal(true)}>
+       <Icon name="check" size={14}/> Ver e Imprimir Vale
+      </button>
+      <button type="button" className="button secondary small" onClick={onClose}>
+       Cerrar
+      </button>
+     </div>
+    </div>
+   ):<form onSubmit={submitReturn}>
     <div className="table-wrap"><table><thead><tr><th>Material</th><th>Entregado</th><th>Devuelto</th><th>Pendiente</th><th>Devolver</th><th>Condición</th></tr></thead><tbody>{returnable.map(row=><tr key={String(row.item.id)}><td>{row.name}<small className="table-subtitle">{row.sku}</small></td><td>{quantity(row.delivered)} {row.unit}</td><td>{quantity(row.returned)}</td><td>{quantity(row.pendingReturn)}</td><td><input aria-label={'Cantidad a devolver de '+row.name} type="number" min="0" max={row.pendingReturn} step="0.0001" value={returnQuantities[String(row.item.id)]??''} onChange={event=>setReturnQuantities({...returnQuantities,[String(row.item.id)]:event.target.value})}/></td><td><select aria-label={'Condición de '+row.name} value={conditions[String(row.item.id)]??'good'} onChange={event=>setConditions({...conditions,[String(row.item.id)]:event.target.value})}><option value="good">Buen estado (vuelve a stock)</option><option value="damaged">Dañado</option><option value="lost">Perdido</option><option value="maintenance_required">Requiere mantenimiento</option></select></td></tr>)}</tbody></table></div>
     {!returnable.length&&<p className="notice">No hay materiales prestables pendientes de devolución.</p>}
     <label>Nota de devolución<textarea name="notes" rows={2} maxLength={1000} placeholder="Observaciones (opcional)"/></label>
     {footer('Cancelar','Registrar devolución',!returnable.length)}
-   </form>}
+   </form>)}
    {mode==='usage'&&(usageReport?<>
-    <div className="notice"><strong>Consumo reportado</strong><p>{String(usageReport.summary)}</p><small className="muted">{date(usageReport.reported_at)}</small></div>
+    <div className="notice">
+     <div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>
+      <strong>Consumo reportado</strong>
+      <span className={`status status-${usageReport.status||'pending_verification'}`}>
+       {usageReport.status==='verified'?'Verificado por supervisor':usageReport.status==='rejected'?'Rechazado':'Por verificar'}
+      </span>
+     </div>
+     <p style={{margin:'6px 0 0'}}>{String(usageReport.summary)}</p>
+     {usageReport.rejection_reason&&<p className="form-error" style={{margin:'6px 0 0'}}>Motivo de rechazo: {String(usageReport.rejection_reason)}</p>}
+     <small className="muted">{date(usageReport.reported_at)}</small>
+     {canVerifyUsage&&usageReport.status==='pending_verification'&&(
+      <div style={{marginTop:12,display:'flex',gap:8}}>
+       <button type="button" className="button primary small" disabled={busy} onClick={()=>handleVerifyUsage('verified')}>
+        <Icon name="check" size={14}/> Aprobar Consumo
+       </button>
+       <button type="button" className="button secondary small" style={{color:'#b91c1c'}} disabled={busy} onClick={()=>setShowRejectUsageModal(true)}>
+        Rechazar
+       </button>
+      </div>
+     )}
+    </div>
     <div className="table-wrap"><table><thead><tr><th>Material</th><th>Usado</th><th>Sobrante</th></tr></thead><tbody>{data.usageReportItems.filter(item=>item.usage_report_id===usageReport.id).map(item=>{const row=stats.find(value=>String(value.item.id)===String(item.request_item_id));return <tr key={String(item.id)}><td>{row?.name??'Material'}</td><td>{quantity(item.quantity_used)}</td><td>{quantity(item.quantity_remaining)}</td></tr>;})}</tbody></table></div>
     {footer('Cerrar','')}
    </>:<form onSubmit={submitUsage}>
@@ -261,8 +338,58 @@ export function RequestFlow({mode,request,data,connected,onClose,onSaved}:{mode:
     {footer('Volver','Cancelar solicitud')}
    </form>}
    {mode==='close'&&<form onSubmit={submitClose}>
-    <div className="notice"><strong>{String(request.request_number)}</strong><p>La solicitud quedará cerrada y no admitirá nuevas entregas, devoluciones ni reportes de consumo.</p></div>
-    {footer('Volver','Cerrar solicitud')}
+    <div className="notice">
+     <strong>{String(request.request_number)}</strong>
+     <p>La solicitud quedará cerrada y no admitirá nuevas entregas, devoluciones ni reportes de consumo.</p>
+    </div>
+    <div className="table-wrap" style={{margin:'12px 0'}}>
+     <table>
+      <thead>
+       <tr>
+        <th>Material</th>
+        <th>Entregado</th>
+        <th>Consumo</th>
+        <th>Devuelto</th>
+        <th>Diferencia</th>
+       </tr>
+      </thead>
+      <tbody>
+       {stats.map(row=>{
+        const diff=Math.max(0, row.delivered - (row.used + row.returned));
+        return (
+         <tr key={String(row.item.id)}>
+          <td>{row.name}</td>
+          <td>{quantity(row.delivered)} {row.unit}</td>
+          <td>{quantity(row.used)}</td>
+          <td>{quantity(row.returned)}</td>
+          <td style={{color:diff>0?'#b91c1c':'#15803d',fontWeight:600}}>{quantity(diff)}</td>
+         </tr>
+        );
+       })}
+      </tbody>
+     </table>
+    </div>
+    {unjustifiedDiff>0?(
+     isAdmin?(
+      <div style={{marginTop:8}}>
+       <p className="notice" style={{background:'#fef3c7',color:'#92400e',borderColor:'#fcd34d'}}>
+        Existen <strong>{quantity(unjustifiedDiff)} unidades</strong> con diferencia pendiente de justificar. Como administrador, ingresa el motivo formal del cierre.
+       </p>
+       <label>Justificación del cierre con diferencia (mínimo 10 caracteres)
+        <textarea name="justification" rows={3} minLength={10} required placeholder="Indica la razón de la merma, pérdida o ajuste acordado..." />
+       </label>
+      </div>
+     ):(
+      <p className="form-error" role="alert">
+       La solicitud tiene una diferencia pendiente de justificar de {quantity(unjustifiedDiff)} unidades. Solo un Administrador de Organización puede cerrar esta solicitud con justificación.
+      </p>
+     )
+    ):(
+     <p className="notice" style={{background:'#dcfce7',color:'#15803d',borderColor:'#86efac'}}>
+      Conciliación en cero: Todo el material entregado ha sido verificado como consumido o devuelto debidamente.
+     </p>
+    )}
+    {footer('Volver','Cerrar solicitud',unjustifiedDiff>0&&!isAdmin)}
    </form>}
   </div>
   {showVoucherModal&&(
@@ -284,6 +411,32 @@ export function RequestFlow({mode,request,data,connected,onClose,onSaved}:{mode:
       data={data}
       onClose={()=>setShowVoucherModal(false)}
     />
+  )}
+  {showReturnModal&&lastReturn&&(
+    <ReturnVoucherModal
+      returnRecord={lastReturn}
+      request={request}
+      data={data}
+      onClose={()=>setShowReturnModal(false)}
+    />
+  )}
+  {showRejectUsageModal&&(
+    <Dialog title="Rechazar Informe de Consumo" onClose={()=>setShowRejectUsageModal(false)}>
+      <form onSubmit={(e)=>{
+        e.preventDefault();
+        if(rejectionReason.trim().length<10){setError('El motivo debe tener al menos 10 caracteres.');return;}
+        handleVerifyUsage('rejected',rejectionReason.trim());
+        setShowRejectUsageModal(false);
+      }}>
+        <label>Motivo del rechazo (mínimo 10 caracteres)
+          <textarea rows={3} required minLength={10} value={rejectionReason} onChange={(e)=>setRejectionReason(e.target.value)} placeholder="Indica por qué se rechaza el informe de consumo..." />
+        </label>
+        <div className="dialog-footer">
+          <button type="button" className="button secondary" onClick={()=>setShowRejectUsageModal(false)}>Cancelar</button>
+          <button type="submit" className="button primary danger">Rechazar Consumo</button>
+        </div>
+      </form>
+    </Dialog>
   )}
  </Dialog>;
 }

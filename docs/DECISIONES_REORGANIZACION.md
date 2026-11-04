@@ -266,3 +266,65 @@ Este documento registra las decisiones de diseño tomadas durante la ejecución 
 4. **Pruebas Automatizadas**:
    - Suite `tests/material-requests-phase5.test.ts` con PGlite cubriendo todas las reglas de negocio: SoD, reducción de cantidad, verificación de stock disponible en reserva, correlativo `VS-YYYY-NNNNNN`, hash SHA-256 no expuesto, exigencia de fecha límite en retornables, bloqueo por 5 intentos fallidos, caducidad a las 72 horas, regeneración de código por almacén, liberación de reservas y registro inmutable en auditoría.
    - 35 pruebas globales pasando al 100%.
+
+
+---
+
+## Fase 6 — Devoluciones, Consumo, Conciliación y Cierre
+
+### Estado: COMPLETADO ✔
+
+### Qué se hizo:
+1. **Modelo de datos formal y correlativos de devolución (`supabase/29_devoluciones_consumo_conciliacion.sql` y `supabase/migrations/20261104060000_returns_usage_reconciliation.sql`)**:
+   - Tabla contadora de vales de devolución: `public.return_voucher_counters (organization_id, year, last_number)` con RLS.
+   - Generador atómico de correlativos: `private.nexo_next_return_voucher_number(p_org_id)` que produce números continuos con formato `VD-YYYY-NNNNNN`.
+   - Campos agregados a `material_returns`:
+     * `voucher_number text unique`: número oficial de vale correlativo de devolución.
+     * `status text not null default 'registered' check (status in ('registered', 'verified', 'rejected'))`.
+     * `verified_by_member_id uuid references public.organization_members(id)`.
+     * `verified_at timestamptz`.
+     * `rejection_reason text`.
+   - Campos agregados a `material_return_items`:
+     * `qty_declared numeric(18,4) not null default 0 check (qty_declared >= 0)`: cantidad declarada por obra.
+     * `qty_received_good numeric(18,4) not null default 0 check (qty_received_good >= 0)`: cantidad confirmada en buen estado.
+     * `qty_received_damaged numeric(18,4) not null default 0 check (qty_received_damaged >= 0)`: cantidad recibida con daño.
+     * `qty_missing numeric(18,4) not null default 0 check (qty_missing >= 0)`: faltante no entregado.
+     * `condition_notes text`: observaciones del estado físico.
+   - Campos agregados a `material_usage_reports`:
+     * `status text not null default 'pending_verification' check (status in ('pending_verification', 'verified', 'rejected'))`.
+     * `rejection_reason text`.
+     * `verified_by_member_id uuid references public.organization_members(id)`.
+     * `verified_at timestamptz`.
+   - Vista actualizada `public.material_request_item_balances`:
+     * Agrega columnas `quantity_returned_damaged`, `quantity_used_verified` y `quantity_unjustified` para control preciso de saldos.
+2. **Flujo de Negocio y RPCs PL/pgSQL transaccionales**:
+   - `public.nexo_material_flow`:
+     * `return` / `return_register`: valida que la devolución no supere lo entregado menos lo ya devuelto; emite vale `VD-YYYY-NNNNNN`; estado inicial `registered`; **no mueve existencias** en inventario hasta la verificación física.
+     * `return_verify`:
+       - **Separación estricta de funciones (SoD)**: el verificador de almacén no puede ser quien registró la devolución.
+       - Verificación positiva: desglosa buen estado, dañado y faltante. Solo el buen estado genera movimiento `stock_movements` tipo `return` sumando a `on_hand`. El material dañado queda registrado fuera de existencias disponibles.
+       - Rechazo: exige motivo escrito de al menos 10 caracteres y no mueve stock.
+     * `usage` / `usage_report`: valida que `consumo + ya_reportado <= entregado - devuelto`; registra informe con estado `pending_verification`.
+     * `usage_verify`:
+       - **SoD**: el supervisor o verificador no puede ser quien reportó el consumo.
+       - Aprobación: pasa a `verified` y se computa formalmente para la conciliación.
+       - Rechazo: exige motivo escrito de al menos 10 caracteres.
+     * `close`:
+       - Aplica la **Regla de oro de la conciliación**: `entregado = consumido_verificado + devuelto_buen_estado + devuelto_dañado + perdido_aprobado`.
+       - Si la diferencia es 0: la solicitud se cierra directamente (`closed`).
+       - Si existe diferencia no justificada: bloquea el cierre a usuarios operativos y jefes (`La solicitud tiene diferencias pendientes de justificar...`). Solo un Administrador de Organización puede forzar el cierre con una justificación de al menos 10 caracteres, registrando evento inmutable `close_with_discrepancy` en `audit_events`.
+3. **Carga en Workspace e Interfaz de Usuario**:
+   - `src/features/materials/components/return-voucher-modal.tsx`: modal imprimible de vale de devolución con correlativo `VD-YYYY-NNNNNN`, desglose de ítems (declarado, buen estado, dañado, faltante) y firmas de entrega y verificación en almacén.
+   - `src/features/materials/components/returns-view.tsx` y ruta `/materiales/devoluciones`:
+     * Pantalla integral de control de devoluciones.
+     * Contadores resumen (Por verificar, Verificadas, Rechazadas).
+     * Filtros por estado, proyecto y búsqueda de vales.
+     * Modal de inspección física en almacén para ingreso selectivo a stock disponible.
+     * Modal de rechazo con validación de motivo >= 10 caracteres.
+   - `src/features/materials/components/request-flow.tsx`:
+     * Modal de vale inmediato al registrar devolución.
+     * Visualización de estado del reporte de consumo y acciones de verificación/rechazo para supervisores.
+     * Tabla de conciliación previa al cierre indicando diferencias por ítem y campo de justificación administrativa si hay descuadres.
+4. **Pruebas Automatizadas**:
+   - Suite `tests/material-returns-phase6.test.ts` con PGlite validando: límite de consumo, SoD en consumo, motivo >= 10 caracteres en rechazo de consumo, límite de devolución, emisión de correlativo `VD-YYYY-NNNNNN`, inmovilidad de stock previo a verificación física, SoD en verificación de devolución, ingreso exclusivo de buen estado a existencias disponibles, exclusión de material dañado de `on_hand`, bloqueo de cierre con diferencias a no-administradores, exigencia de justificación >= 10 caracteres para cierre administrativo con descuadre y trazabilidad en `audit_events`.
+   - 36 pruebas globales pasando al 100%.

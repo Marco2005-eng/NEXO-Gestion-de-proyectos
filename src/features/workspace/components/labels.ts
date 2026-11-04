@@ -8,3 +8,4 @@ export const labels: Record<string,string> = {
 export function label(value: unknown) { return labels[String(value)] ?? String(value ?? '—'); }
 export function date(value: unknown) { if (!value) return 'Sin fecha'; const input = String(value); const d = new Date(input.length===10?input+'T12:00:00':input); return Number.isNaN(d.getTime())?'Sin fecha':d.toLocaleDateString('es-PE',{day:'2-digit',month:'short',year:'numeric',timeZone:'America/Lima'}); }
 export function money(value: unknown) { return new Intl.NumberFormat('es-PE',{style:'currency',currency:'PEN'}).format(Number(value ?? 0)); }
+export function quantity(value: unknown) { return new Intl.NumberFormat('es-PE',{maximumFractionDigits:4}).format(Number(value ?? 0)); }
