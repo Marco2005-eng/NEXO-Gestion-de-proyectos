@@ -217,3 +217,52 @@ Este documento registra las decisiones de diseño tomadas durante la ejecución 
 6. **Pruebas Automatizadas**:
    - Suite `tests/purchase-voucher.test.ts` con 10 pruebas exhaustivas cubriendo RUC inválido, rechazo sin comprobante, unicidad por serie/número y por hash de archivo, rechazo por SoD (auto-aprobación), observaciones con motivo >= 10 caracteres, visibilidad en pendientes, actualización exacta de kardex e inventario, bloqueo por presupuesto insuficiente (`blocked_budget`), anulación con contra-movimiento y auditoría inmutable.
    - 34 pruebas pasando al 100%.
+
+
+---
+
+## Fase 5 — Solicitudes y Vales de Salida de Materiales
+
+### Estado: COMPLETADO ✔
+
+### Qué se hizo:
+1. **Modelo de datos formal y numeración correlativa (`supabase/28_solicitudes_y_vales_salida.sql` y `supabase/migrations/20261104050000_material_requests_vouchers.sql`)**:
+   - Tabla contadora de vales de salida: `public.delivery_voucher_counters (organization_id, year, last_number)` con RLS.
+   - Generador atómico de correlativos: `private.nexo_next_delivery_voucher_number(p_org_id)` que produce números únicos continuos con formato `VS-YYYY-NNNNNN`.
+   - Campos agregados a `material_deliveries`:
+     * `voucher_number text unique`: número de vale oficial correlativo.
+     * `code_expires_at timestamptz default now() + interval '72 hours'`: ventana de caducidad de 72 horas.
+     * `code_attempts integer default 0 check (between 0 and 5)`: contador de intentos fallidos.
+   - Campo agregado a `material_delivery_items`:
+     * `returnable_due_date date`: fecha límite de devolución obligatoria para materiales retornables/herramientas.
+   - Campo agregado a `material_requests`:
+     * `is_general_usage boolean not null default false`: permite asociar solicitudes a uso general de proyecto cuando no están atadas a una tarea específica, exigiendo justificación escrita >= 10 caracteres.
+   - Nuevos estados en el ciclo de vida: `correction_requested`, `received`, `in_use`, con sus transiciones registradas en `material_request_status_transitions`.
+   - **Seguridad y ocultamiento del hash**:
+     * Se revocó el permiso `SELECT (confirmation_code_hash)` del rol `authenticated` sobre `material_deliveries`, otorgando acceso únicamente a las columnas seguras.
+2. **Flujo de Negocio y RPCs PL/pgSQL transaccionales**:
+   - `public.nexo_material_command`:
+     * **Separación de funciones (SoD)**: rechaza que el solicitante apruebe su propia solicitud.
+     * Aprobación con ajuste a la baja: el aprobador puede reducir cantidades (`approved <= requested`).
+     * Reserva con bloqueo `FOR UPDATE`: verifica disponibilidad física real (`on_hand - reserved >= quantity`).
+     * Rechazo y corrección exigen obligatoriamente comentario de al menos 10 caracteres.
+     * Trazabilidad completa con `log_audit_event`.
+   - `public.nexo_material_flow`:
+     * `deliver`: emite vale correlativo `VS-YYYY-NNNNNN`, genera código de 6 dígitos con hash SHA-256 en base de datos, exige `returnable_due_date >= current_date` para retornables, crea movimientos de stock `delivery` (descontando físico y reserva), y registra auditoría.
+     * `record_attempt`: registra atómicamente intentos fallidos sin revertir el contador por excepción de transacción.
+     * `receive`: valida límite de 5 intentos y expiración (72 h); si el código coincide con el hash SHA-256, pasa el estado a `received` y actualiza la entrega a confirmada.
+     * `regenerate_code`: permite al responsable de almacén o administrador regenerar el código de 6 dígitos, reseteando intentos a 0 y extendiendo la validez por 72 horas adicionales con registro en auditoría.
+     * `cancel`: libera reservas activas mediante movimientos `reservation_release` y exige motivo >= 10 caracteres.
+     * `release_reservation`: permite liberar reservas estancadas devolviendo la solicitud al estado `approved` para reasignación de stock.
+3. **Carga en Workspace e Interfaz de Usuario**:
+   - `src/features/workspace/infrastructure/load-workspace.ts`: consulta `voucher_number`, `code_expires_at` y `code_attempts`.
+   - `src/features/workspace/application/actions.ts`: manejadores para `request.regenerate_code` y `request.release_reservation`.
+   - `src/features/materials/components/delivery-voucher-modal.tsx`: modal de vale de salida con diseño de impresión (CSS `@media print`), correlativo, metadatos de obra/tarea, listado de ítems con fecha límite de retorno y firmas de entrega y recepción.
+   - `src/features/materials/components/request-flow.tsx`:
+     * Entrada de fecha límite para retornables.
+     * Visualización de vale tras entrega.
+     * Notificación de intentos fallidos, bloqueo tras 5 intentos y botón de regeneración de código.
+   - `src/features/workspace/components/workspace.tsx`: botón "Ver vale" en la cronología de entregas registradas.
+4. **Pruebas Automatizadas**:
+   - Suite `tests/material-requests-phase5.test.ts` con PGlite cubriendo todas las reglas de negocio: SoD, reducción de cantidad, verificación de stock disponible en reserva, correlativo `VS-YYYY-NNNNNN`, hash SHA-256 no expuesto, exigencia de fecha límite en retornables, bloqueo por 5 intentos fallidos, caducidad a las 72 horas, regeneración de código por almacén, liberación de reservas y registro inmutable en auditoría.
+   - 35 pruebas globales pasando al 100%.

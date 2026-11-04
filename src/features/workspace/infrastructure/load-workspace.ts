@@ -19,7 +19,7 @@ async function fetchWorkspace(): Promise<WorkspaceData> {
     requests: ['material_requests', '*'],
     requestItems: ['material_request_items', 'id,request_id,material_id,preferred_warehouse_id,quantity_requested,quantity_approved,quantity_reserved,quantity_delivered,unit_cost'],
     history: ['material_request_status_history', '*'],
-    deliveries: ['material_deliveries', 'id,organization_id,request_id,warehouse_id,delivered_by_member_id,received_by_member_id,delivery_number,delivered_at,notes,evidence_file_id,created_at,confirmed_at,confirmed_by_member_id,reception_evidence_file_id,requires_confirmation_code'],
+    deliveries: ['material_deliveries', 'id,organization_id,request_id,warehouse_id,delivered_by_member_id,received_by_member_id,delivery_number,voucher_number,delivered_at,notes,evidence_file_id,created_at,confirmed_at,confirmed_by_member_id,reception_evidence_file_id,requires_confirmation_code,code_expires_at,code_attempts'],
     deliveryItems: ['material_delivery_items', '*'],
     returns: ['material_returns', '*'],
     returnItems: ['material_return_items', '*'],

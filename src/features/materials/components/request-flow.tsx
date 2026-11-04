@@ -5,6 +5,7 @@ import {mutateWorkspace} from '@/features/workspace/application/actions';
 import {Dialog} from '@/features/workspace/components/dialog';
 import {date,label} from '@/features/workspace/components/labels';
 import {Icon} from '@/components/shared/icon';
+import {DeliveryVoucherModal} from './delivery-voucher-modal';
 export type RequestFlowMode='deliver'|'receive'|'return'|'usage'|'cancel'|'close';
 const titles:Record<RequestFlowMode,string>={
  deliver:'Registrar entrega de materiales',receive:'Confirmar recepción',return:'Registrar devolución',
@@ -46,11 +47,14 @@ export function RequestFlow({mode,request,data,connected,onClose,onSaved}:{mode:
  const usageReport=data.usageReports.find(report=>report.request_id===request.id);
  const [busy,setBusy]=useState(false);const [error,setError]=useState('');
  const [deliveryQuantities,setDeliveryQuantities]=useState<Record<string,string>>(()=>Object.fromEntries(deliverable.map(row=>[String(row.item.id),String(row.reserved)])));
+ const [returnableDueDates,setReturnableDueDates]=useState<Record<string,string>>({});
+ const [showVoucherModal,setShowVoucherModal]=useState(false);
+ const [regeneratedCode,setRegeneratedCode]=useState<string|null>(null);
  const [deliveryId,setDeliveryId]=useState(String(pendingDeliveries[0]?.id??''));const [code,setCode]=useState('');
  const [returnQuantities,setReturnQuantities]=useState<Record<string,string>>({});const [conditions,setConditions]=useState<Record<string,string>>({});
  const [usageQuantities,setUsageQuantities]=useState<Record<string,string>>(()=>Object.fromEntries(consumable.map(row=>[String(row.item.id),'0'])));
  const [remainingQuantities,setRemainingQuantities]=useState<Record<string,string>>(()=>Object.fromEntries(consumable.map(row=>[String(row.item.id),String(row.pending)])));
- const [delivered,setDelivered]=useState<{code:string;number:string;status:string}|null>(null);const [copied,setCopied]=useState(false);
+ const [delivered,setDelivered]=useState<{code:string;number:string;status:string;deliveryId?:string}|null>(null);const [copied,setCopied]=useState(false);
  const selectedDelivery=pendingDeliveries.find(delivery=>String(delivery.id)===deliveryId)??pendingDeliveries[0];
  const selectedItems=selectedDelivery?data.deliveryItems.filter(item=>item.delivery_id===selectedDelivery.id):[];
  const deliverNow=(row:Stats)=>Math.min(Math.max(num(deliveryQuantities[String(row.item.id)]),0),row.reserved);
@@ -64,7 +68,18 @@ export function RequestFlow({mode,request,data,connected,onClose,onSaved}:{mode:
  async function copyCode(value:string){try{await navigator.clipboard.writeText(value);setCopied(true);}catch{setError('No se pudo copiar el código. Selecciónalo manualmente.');}}
  async function submitDeliver(event:React.FormEvent<HTMLFormElement>){
   event.preventDefault();if(previewBlocked())return;setError('');
-  const lines=deliverable.map(row=>({request_item_id:String(row.item.id),quantity:num(deliveryQuantities[String(row.item.id)])})).filter(line=>line.quantity>0);
+  for(const row of deliverySelected){
+    const material=data.materials.find(m=>m.id===row.item.material_id);
+    if(material?.material_kind==='returnable'&&!returnableDueDates[String(row.item.id)]){
+      setError(`Ingresa la fecha límite de devolución para ${row.name}.`);
+      return;
+    }
+  }
+  const lines=deliverable.map(row=>({
+    request_item_id:String(row.item.id),
+    quantity:num(deliveryQuantities[String(row.item.id)]),
+    returnable_due_date:returnableDueDates[String(row.item.id)]||null
+  })).filter(line=>line.quantity>0);
   if(!lines.length){setError('Ingresa al menos una cantidad para entregar.');return;}
   if(lines.some(line=>line.quantity>num(deliverable.find(row=>String(row.item.id)===line.request_item_id)?.reserved))){setError('Una cantidad supera lo reservado para ese material.');return;}
   setBusy(true);
@@ -72,7 +87,12 @@ export function RequestFlow({mode,request,data,connected,onClose,onSaved}:{mode:
    const notes=String(new FormData(event.currentTarget).get('notes')??'');
    const result=await mutateWorkspace('request.deliver',{id:request.id,items:lines,notes});
    if(!result.ok){setError(result.message);return;}
-   setDelivered({code:String(result.data?.code??''),number:String(result.data?.delivery_number??''),status:String(result.data?.status??'')});
+   setDelivered({
+     code:String(result.data?.code??''),
+     number:String(result.data?.voucher_number??result.data?.delivery_number??''),
+     status:String(result.data?.status??''),
+     deliveryId:String(result.data?.delivery_id??result.data?.id??'')
+   });
    onSaved(result.message);
   }catch{setError('No se pudo registrar la entrega.');}
   finally{setBusy(false);}
@@ -111,6 +131,17 @@ export function RequestFlow({mode,request,data,connected,onClose,onSaved}:{mode:
   catch{setError('No se pudo cancelar la solicitud.');}
   finally{setBusy(false);}
  }
+ async function handleRegenerateCode(){
+  if(!selectedDelivery)return;
+  setBusy(true);setError('');
+  try{
+   const result=await mutateWorkspace('request.regenerate_code',{delivery_id:String(selectedDelivery.id)});
+   if(!result.ok){setError(result.message);return;}
+   setRegeneratedCode(String(result.data?.code??''));
+   onSaved(result.message);
+  }catch{setError('No se pudo regenerar el código.');}
+  finally{setBusy(false);}
+ }
  async function submitClose(event:React.FormEvent<HTMLFormElement>){
   event.preventDefault();if(previewBlocked())return;setError('');setBusy(true);
   try{const result=await mutateWorkspace('request.close',{id:request.id});if(!result.ok){setError(result.message);return;}onSaved(result.message);onClose();}
@@ -140,6 +171,7 @@ export function RequestFlow({mode,request,data,connected,onClose,onSaved}:{mode:
     </div>
     <div className="delivery-receipt-actions">
      <button type="button" className="button secondary" disabled={!delivered.code} onClick={()=>{void copyCode(delivered.code);}}>{copied?'Código copiado':'Copiar código'}</button>
+     <button type="button" className="button secondary" onClick={()=>setShowVoucherModal(true)}><Icon name="attachment" size={16}/>Ver vale</button>
      <button type="button" className="button primary" onClick={onClose}>Entendido</button>
     </div>
    </div>:<form className="delivery-form" onSubmit={submitDeliver}>
@@ -170,13 +202,14 @@ export function RequestFlow({mode,request,data,connected,onClose,onSaved}:{mode:
     </div>
     {deliverable.length?<div className="table-wrap delivery-table-wrap">
      <table className="delivery-table">
-      <thead><tr><th>Material</th><th className="num">Aprobado</th><th className="num">Ya entregado</th><th className="num">Reservado</th><th>Entregar ahora</th></tr></thead>
+      <thead><tr><th>Material</th><th className="num">Aprobado</th><th className="num">Ya entregado</th><th className="num">Reservado</th><th>Entregar ahora</th><th>Límite devolución</th></tr></thead>
       <tbody>{deliverable.map(row=>{const amount=deliverNow(row);const remaining=Math.max(row.reserved-amount,0);return <tr key={String(row.item.id)}>
        <td><div className="delivery-material"><strong>{row.name}</strong><small>{[row.sku,row.unit].filter(Boolean).join(' · ')||'Sin código'}</small></div></td>
        <td className="num">{quantity(row.approved)}</td>
        <td className="num">{quantity(row.delivered)}</td>
        <td className="num"><strong>{quantity(row.reserved)}</strong><small className="table-subtitle">pendiente</small></td>
        <td><div className="delivery-quantity"><input aria-label={'Cantidad a entregar de '+row.name} type="number" min="0" max={row.reserved} step="0.0001" inputMode="decimal" value={deliveryQuantities[String(row.item.id)]??''} onChange={event=>setDeliveryQuantities({...deliveryQuantities,[String(row.item.id)]:event.target.value})}/><span>{row.unit||'und'}</span></div>{amount>0&&remaining>0&&<small className="delivery-remaining">Quedan {quantity(remaining)} para otra entrega</small>}</td>
+       <td>{data.materials.find(m=>m.id===row.item.material_id)?.material_kind==='returnable'?<input type="date" required={amount>0} min={new Date().toISOString().slice(0,10)} value={returnableDueDates[String(row.item.id)]??''} onChange={e=>setReturnableDueDates({...returnableDueDates,[String(row.item.id)]:e.target.value})} title="Fecha límite de devolución para retornable"/>:<span className="muted">—</span>}</td>
       </tr>;})}</tbody>
      </table>
     </div>:<p className="notice">No hay cantidades reservadas pendientes de entrega.</p>}
@@ -200,7 +233,7 @@ export function RequestFlow({mode,request,data,connected,onClose,onSaved}:{mode:
    {mode==='receive'&&<form onSubmit={submitReceive}>
     {!pendingDeliveries.length?<p className="notice">No hay entregas pendientes de confirmación.</p>:<>
      <label>Entrega por confirmar<select value={selectedDelivery?String(selectedDelivery.id):''} onChange={event=>{setDeliveryId(event.target.value);setCode('');}}>{pendingDeliveries.map(delivery=><option key={String(delivery.id)} value={String(delivery.id)}>{String(delivery.delivery_number)} · {date(delivery.delivered_at)}</option>)}</select></label>
-     {selectedDelivery&&<div className="notice"><strong>{String(selectedDelivery.delivery_number)}</strong><p>Entregada el {date(selectedDelivery.delivered_at)}.</p><ul>{selectedItems.map(item=>{const row=stats.find(value=>String(value.item.id)===String(item.request_item_id));return <li key={String(item.id)}>{row?.name??'Material'}: {quantity(item.quantity)} {row?.unit??''}</li>;})}</ul></div>}
+     {selectedDelivery&&<div className="notice"><strong>{String(selectedDelivery.voucher_number||selectedDelivery.delivery_number)}</strong><p>Entregada el {date(selectedDelivery.delivered_at)}.</p>{Number(selectedDelivery.code_attempts)>0&&<p className="notice" style={{margin:'6px 0'}}>Intentos fallidos: {String(selectedDelivery.code_attempts)} de 5</p>}{Number(selectedDelivery.code_attempts)>=5&&<p className="form-error" role="alert">Código bloqueado por exceso de intentos fallidos (5). Solicita al almacén la regeneración del código.</p>}<ul>{selectedItems.map(item=>{const row=stats.find(value=>String(value.item.id)===String(item.request_item_id));return <li key={String(item.id)}>{row?.name??'Material'}: {quantity(item.quantity)} {row?.unit??''}</li>;})}</ul>{(data.platformAdmin||data.grants.some(g=>g.codes.includes('material.manage_stock')))&&<div style={{marginTop:'8px'}}><button type="button" className="button secondary small" disabled={busy} onClick={handleRegenerateCode}><Icon name="clock" size={14}/>Regenerar código</button></div>}{regeneratedCode&&<div className="notice" style={{marginTop:'8px'}}><strong>Nuevo código generado:</strong> <span style={{fontSize:'18px',letterSpacing:'2px',fontFamily:'monospace'}}>{regeneratedCode}</span><p style={{margin:0}}><small>Comparte este código con el solicitante (válido por 72 horas).</small></p></div>}</div>}
      {selectedDelivery?.requires_confirmation_code?<label>Código de confirmación<input value={code} onChange={event=>setCode(event.target.value.replace(/\D/g,'').slice(0,6))} inputMode="numeric" pattern="[0-9]{6}" maxLength={6} placeholder="6 dígitos" required autoComplete="one-time-code"/><small className="form-help">Pídelo a quien te entregó los materiales. Es obligatorio.</small></label>:<p className="form-help">Esta entrega es anterior al flujo con código. Puedes confirmarla sin código.</p>}
      {footer('Cancelar','Confirmar recepción')}
     </>}
@@ -232,5 +265,25 @@ export function RequestFlow({mode,request,data,connected,onClose,onSaved}:{mode:
     {footer('Volver','Cerrar solicitud')}
    </form>}
   </div>
+  {showVoucherModal&&(
+    <DeliveryVoucherModal
+      delivery={
+        data.deliveries.find(d=>d.id===delivered?.deliveryId)??{
+          id:delivered?.deliveryId??'',
+          voucher_number:delivered?.number??'',
+          delivery_number:delivered?.number??'',
+          organization_id:request.organization_id??null,
+          request_id:request.id??null,
+          warehouse_id:deliveryWarehouses[0]??'',
+          delivered_at:new Date().toISOString(),
+          delivered_by_member_id:data.members.find(m=>m.user_id===data.userId)?.id??null,
+          received_by_member_id:request.requested_by_member_id??null,
+        }
+      }
+      request={request}
+      data={data}
+      onClose={()=>setShowVoucherModal(false)}
+    />
+  )}
  </Dialog>;
 }
