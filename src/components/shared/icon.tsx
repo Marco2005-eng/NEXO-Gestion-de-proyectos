@@ -20,6 +20,8 @@ const paths: Record<string, string> = {
   calendar: 'M4 5h16v16H4V5ZM8 3v4M16 3v4M4 10h16', check: 'm5 12 4 4 10-10',
   download: 'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5', grid: 'M3 3h7v7H3V3Zm11 0h7v7h-7V3ZM3 14h7v7H3v-7Zm11 0h7v7h-7v-7',
   list: 'M8 6h13M8 12h13M8 18h13M3 6h1M3 12h1M3 18h1', logout: 'M9 3H3v18h6M8 12h13m-5-5 5 5-5 5',
+  user: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8',
+  chevron: 'm6 9 6 6 6-6',
 };
 export function Icon({ name, size = 20, style }: { name: string; size?: number; style?: CSSProperties }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={style}><path d={paths[name] ?? paths.projects} /></svg>;

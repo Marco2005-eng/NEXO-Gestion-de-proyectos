@@ -14,7 +14,9 @@ interface ReturnsViewProps {
 }
 
 export function ReturnsView({ data }: ReturnsViewProps) {
-  const [statusFilter, setStatusFilter] = useState<'all' | 'registered' | 'verified' | 'rejected'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'registered' | 'verified' | 'rejected'>(
+    'all'
+  );
   const [projectFilter, setProjectFilter] = useState<string>('all');
   const [search, setSearch] = useState('');
 
@@ -35,37 +37,40 @@ export function ReturnsView({ data }: ReturnsViewProps) {
   // Estado para el formulario de rechazo
   const [rejectionReason, setRejectionReason] = useState('');
 
-  const currentMember = data.members.find((m) => m.user_id === data.userId);
-  const canVerifyStock = data.platformAdmin || data.grants.some((g) =>
-    g.codes.includes('material.manage_stock') ||
-    g.codes.includes('material.return_verify') ||
-    g.codes.includes('organization.manage')
-  );
+  const currentMember = data.members.find(m => m.user_id === data.userId);
+  const canVerifyStock =
+    data.platformAdmin ||
+    data.grants.some(
+      g =>
+        g.codes.includes('material.manage_stock') ||
+        g.codes.includes('material.return_verify') ||
+        g.codes.includes('organization.manage')
+    );
 
-  const returns = data.returns.filter((r) => {
+  const returns = data.returns.filter(r => {
     if (statusFilter !== 'all' && (r.status || 'registered') !== statusFilter) return false;
     if (projectFilter !== 'all') {
-      const req = data.requests.find((rq) => rq.id === r.request_id);
+      const req = data.requests.find(rq => rq.id === r.request_id);
       if (req?.project_id !== projectFilter) return false;
     }
     if (search.trim()) {
       const q = search.toLowerCase();
       const voucher = String(r.voucher_number || '').toLowerCase();
-      const req = data.requests.find((rq) => rq.id === r.request_id);
+      const req = data.requests.find(rq => rq.id === r.request_id);
       const reqNum = String(req?.request_number || '').toLowerCase();
       if (!voucher.includes(q) && !reqNum.includes(q)) return false;
     }
     return true;
   });
 
-  const pendingCount = data.returns.filter((r) => (r.status || 'registered') === 'registered').length;
-  const verifiedCount = data.returns.filter((r) => r.status === 'verified').length;
-  const rejectedCount = data.returns.filter((r) => r.status === 'rejected').length;
+  const pendingCount = data.returns.filter(r => (r.status || 'registered') === 'registered').length;
+  const verifiedCount = data.returns.filter(r => r.status === 'verified').length;
+  const rejectedCount = data.returns.filter(r => r.status === 'rejected').length;
 
   const startVerification = (ret: Row) => {
     setVerifyingReturn(ret);
     setError('');
-    const items = data.returnItems.filter((i) => i.return_id === ret.id);
+    const items = data.returnItems.filter(i => i.return_id === ret.id);
     const goodInit: Record<string, string> = {};
     const damagedInit: Record<string, string> = {};
     const missingInit: Record<string, string> = {};
@@ -92,8 +97,8 @@ export function ReturnsView({ data }: ReturnsViewProps) {
     setBusy(true);
 
     try {
-      const items = data.returnItems.filter((i) => i.return_id === verifyingReturn.id);
-      const payloadItems = items.map((item) => ({
+      const items = data.returnItems.filter(i => i.return_id === verifyingReturn.id);
+      const payloadItems = items.map(item => ({
         item_id: item.id,
         request_item_id: item.request_item_id,
         qty_received_good: Number(verifiedGood[String(item.id)] || 0),
@@ -165,7 +170,7 @@ export function ReturnsView({ data }: ReturnsViewProps) {
             Reintegro de materiales y herramientas de obra con verificación física y emisión de vales VD.
           </p>
         </div>
-        <div>
+        <div className="page-actions">
           <Link href="/solicitudes" className="button secondary">
             <Icon name="arrow" size={16} /> Ver Solicitudes
           </Link>
@@ -173,179 +178,240 @@ export function ReturnsView({ data }: ReturnsViewProps) {
       </header>
 
       {success && (
-        <div className="notice" style={{ background: '#dcfce7', color: '#15803d', borderColor: '#86efac' }}>
-          {success}
-          <button type="button" onClick={() => setSuccess('')} style={{ float: 'right', background: 'none', border: 'none', cursor: 'pointer' }}>✕</button>
+        <div
+          className="notice team-success"
+          role="status"
+          style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+        >
+          <strong>{success}</strong>
+          <button
+            type="button"
+            className="icon-button"
+            onClick={() => setSuccess('')}
+            aria-label="Cerrar aviso"
+          >
+            ✕
+          </button>
         </div>
       )}
 
       {error && !verifyingReturn && !rejectingReturn && (
-        <div className="notice" role="alert" style={{ background: '#fee2e2', color: '#b91c1c', borderColor: '#fca5a5' }}>
-          {error}
-          <button type="button" onClick={() => setError('')} style={{ float: 'right', background: 'none', border: 'none', cursor: 'pointer' }}>✕</button>
+        <div
+          className="notice"
+          role="alert"
+          style={{
+            background: '#fee2e2',
+            color: '#b91c1c',
+            borderColor: '#fca5a5',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+          }}
+        >
+          <strong>{error}</strong>
+          <button
+            type="button"
+            className="icon-button"
+            onClick={() => setError('')}
+            aria-label="Cerrar error"
+          >
+            ✕
+          </button>
         </div>
       )}
 
       {/* Métricas resumen */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16, marginBottom: 20 }}>
-        <div className="panel" style={{ padding: 16 }}>
-          <span className="muted" style={{ fontSize: 12, textTransform: 'uppercase', fontWeight: 600 }}>Por Verificar</span>
-          <div style={{ fontSize: 24, fontWeight: 700, color: pendingCount > 0 ? '#d97706' : 'inherit', marginTop: 4 }}>
+      <div className="kpi-filter-grid">
+        <button
+          type="button"
+          className={'kpi-filter-card ' + (statusFilter === 'registered' ? 'is-active' : '')}
+          onClick={() => setStatusFilter(statusFilter === 'registered' ? 'all' : 'registered')}
+        >
+          <span>Por verificar</span>
+          <strong style={{ color: pendingCount > 0 ? '#d97706' : undefined }}>
             {pendingCount}
-          </div>
+          </strong>
           <small className="muted">Esperando recepción física</small>
-        </div>
-        <div className="panel" style={{ padding: 16 }}>
-          <span className="muted" style={{ fontSize: 12, textTransform: 'uppercase', fontWeight: 600 }}>Verificadas</span>
-          <div style={{ fontSize: 24, fontWeight: 700, color: '#15803d', marginTop: 4 }}>
-            {verifiedCount}
-          </div>
+        </button>
+
+        <button
+          type="button"
+          className={'kpi-filter-card ' + (statusFilter === 'verified' ? 'is-active' : '')}
+          onClick={() => setStatusFilter(statusFilter === 'verified' ? 'all' : 'verified')}
+        >
+          <span>Verificadas</span>
+          <strong style={{ color: '#15803d' }}>{verifiedCount}</strong>
           <small className="muted">Stock retornado a almacén</small>
-        </div>
-        <div className="panel" style={{ padding: 16 }}>
-          <span className="muted" style={{ fontSize: 12, textTransform: 'uppercase', fontWeight: 600 }}>Rechazadas</span>
-          <div style={{ fontSize: 24, fontWeight: 700, color: rejectedCount > 0 ? '#b91c1c' : 'inherit', marginTop: 4 }}>
+        </button>
+
+        <button
+          type="button"
+          className={'kpi-filter-card ' + (statusFilter === 'rejected' ? 'is-active' : '')}
+          onClick={() => setStatusFilter(statusFilter === 'rejected' ? 'all' : 'rejected')}
+        >
+          <span>Rechazadas</span>
+          <strong style={{ color: rejectedCount > 0 ? '#b91c1c' : undefined }}>
             {rejectedCount}
-          </div>
+          </strong>
           <small className="muted">Observadas con motivo escrito</small>
-        </div>
+        </button>
       </div>
 
       {/* Filtros */}
-      <div className="panel" style={{ padding: 16, marginBottom: 20, display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
-        <label style={{ margin: 0, minWidth: 200, flex: 1 }}>
-          <span className="visually-hidden">Buscar devolución</span>
+      <div className="toolbar">
+        <label className="search-field">
+          <Icon name="search" size={18} />
           <input
             type="search"
-            placeholder="Buscar por vale (VD-...), solicitud..."
+            placeholder="Buscar por vale (VD-…), solicitud…"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={e => setSearch(e.target.value)}
           />
         </label>
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value as any)}
-          style={{ width: 'auto' }}
-        >
+        <select value={statusFilter} onChange={e => setStatusFilter(e.target.value as any)}>
           <option value="all">Todos los estados</option>
           <option value="registered">Por verificar ({pendingCount})</option>
           <option value="verified">Verificadas ({verifiedCount})</option>
           <option value="rejected">Rechazadas ({rejectedCount})</option>
         </select>
-        <select
-          value={projectFilter}
-          onChange={(e) => setProjectFilter(e.target.value)}
-          style={{ width: 'auto' }}
-        >
+        <select value={projectFilter} onChange={e => setProjectFilter(e.target.value)}>
           <option value="all">Todos los proyectos</option>
-          {data.projects.map((p) => (
-            <option key={String(p.id)} value={String(p.id)}>{String(p.name)}</option>
+          {data.projects.map(p => (
+            <option key={String(p.id)} value={String(p.id)}>
+              {String(p.name)}
+            </option>
           ))}
         </select>
       </div>
 
       {/* Tabla de Devoluciones */}
-      <div className="panel table-wrap">
-        {!returns.length ? (
-          <div style={{ padding: 32, textAlign: 'center' }} className="muted">
-            No se encontraron devoluciones que coincidan con los filtros seleccionados.
-          </div>
-        ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>Vale de Devolución</th>
-                <th>Solicitud / Proyecto</th>
-                <th>Fecha</th>
-                <th>Entregado por</th>
-                <th>Verificado por</th>
-                <th>Estado</th>
-                <th style={{ textAlign: 'right' }}>Acciones</th>
-              </tr>
-            </thead>
-            <tbody>
-              {returns.map((ret) => {
-                const req = data.requests.find((rq) => rq.id === ret.request_id);
-                const project = req ? data.projects.find((p) => p.id === req.project_id) : null;
-                const retMember = data.members.find((m) => m.id === ret.returned_by_member_id);
-                const retProfile = data.profiles.find((p) => p.id === retMember?.user_id);
+      <div className="panel table-panel">
+        <div className="table-wrap">
+          {!returns.length ? (
+            <div className="empty-state" style={{ border: 0 }}>
+              <span className="empty-icon">
+                <Icon name="arrow" size={30} />
+              </span>
+              <h3>Sin devoluciones para mostrar</h3>
+              <p>No se encontraron devoluciones que coincidan con los filtros seleccionados.</p>
+            </div>
+          ) : (
+            <table>
+              <thead>
+                <tr>
+                  <th>Vale de Devolución</th>
+                  <th>Solicitud / Proyecto</th>
+                  <th>Fecha</th>
+                  <th>Entregado por</th>
+                  <th>Verificado por</th>
+                  <th>Estado</th>
+                  <th style={{ textAlign: 'right' }}>Acciones</th>
+                </tr>
+              </thead>
+              <tbody>
+                {returns.map(ret => {
+                  const req = data.requests.find(rq => rq.id === ret.request_id);
+                  const project = req ? data.projects.find(p => p.id === req.project_id) : null;
+                  const retMember = data.members.find(m => m.id === ret.returned_by_member_id);
+                  const retProfile = data.profiles.find(p => p.id === retMember?.user_id);
 
-                const verMember = data.members.find((m) => m.id === (ret.verified_by_member_id || ret.received_by_member_id));
-                const verProfile = data.profiles.find((p) => p.id === verMember?.user_id);
+                  const verMember = data.members.find(
+                    m => m.id === (ret.verified_by_member_id || ret.received_by_member_id)
+                  );
+                  const verProfile = data.profiles.find(p => p.id === verMember?.user_id);
 
-                const isAuthor = currentMember && ret.returned_by_member_id === currentMember.id;
-                const status = String(ret.status || 'registered');
+                  const isAuthor = currentMember && ret.returned_by_member_id === currentMember.id;
+                  const status = String(ret.status || 'registered');
 
-                return (
-                  <tr key={String(ret.id)}>
-                    <td>
-                      <strong style={{ color: '#059669' }}>
-                        {String(ret.voucher_number || 'VD-S/N')}
-                      </strong>
-                    </td>
-                    <td>
-                      <div>
-                        <Link href={`/solicitudes?id=${ret.request_id}`}>
-                          {String(req?.request_number || 'Solicitud')}
-                        </Link>
-                      </div>
-                      <small className="muted">{String(project?.name ?? 'Proyecto')}</small>
-                    </td>
-                    <td>{date(ret.returned_at || ret.created_at)}</td>
-                    <td>{retProfile?.display_name || 'Solicitante'}</td>
-                    <td>
-                      {status === 'verified'
-                        ? (verProfile?.display_name || 'Almacenero')
-                        : status === 'rejected'
-                        ? 'Rechazado'
-                        : <span className="muted">Pendiente</span>}
-                    </td>
-                    <td>
-                      <span className={`status status-${status}`}>
-                        {status === 'verified' ? 'Verificado' : status === 'rejected' ? 'Rechazado' : 'Por verificar'}
-                      </span>
-                    </td>
-                    <td style={{ textAlign: 'right' }}>
-                      <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', alignItems: 'center' }}>
-                        <button
-                          type="button"
-                          className="button secondary small"
-                          onClick={() => setActiveVoucherReturn(ret)}
-                          title="Ver e imprimir vale de devolución"
-                        >
-                          <Icon name="check" size={14} /> Vale
-                        </button>
-                        {status === 'registered' && canVerifyStock && !isAuthor && (
-                          <>
-                            <button
-                              type="button"
-                              className="button primary small"
-                              onClick={() => startVerification(ret)}
-                            >
-                              Verificar
-                            </button>
-                            <button
-                              type="button"
-                              className="button secondary small"
-                              style={{ color: '#b91c1c' }}
-                              onClick={() => {
-                                setRejectingReturn(ret);
-                                setRejectionReason('');
-                                setError('');
-                              }}
-                            >
-                              Rechazar
-                            </button>
-                          </>
+                  return (
+                    <tr key={String(ret.id)}>
+                      <td>
+                        <strong style={{ color: '#059669' }}>
+                          {String(ret.voucher_number || 'VD-S/N')}
+                        </strong>
+                      </td>
+                      <td>
+                        <div>
+                          <Link
+                            href={`/solicitudes?id=${ret.request_id}`}
+                            style={{ fontWeight: 600, color: 'var(--text)' }}
+                          >
+                            {String(req?.request_number || 'Solicitud')}
+                          </Link>
+                        </div>
+                        <small className="table-subtitle">
+                          {String(project?.name ?? 'Proyecto')}
+                        </small>
+                      </td>
+                      <td>{date(ret.returned_at || ret.created_at)}</td>
+                      <td>{retProfile?.display_name || 'Solicitante'}</td>
+                      <td>
+                        {status === 'verified' ? (
+                          verProfile?.display_name || 'Almacenero'
+                        ) : status === 'rejected' ? (
+                          'Rechazado'
+                        ) : (
+                          <span className="muted">Pendiente</span>
                         )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
+                      </td>
+                      <td>
+                        <span className={`status status-${status}`}>
+                          <span />
+                          {status === 'verified'
+                            ? 'Verificado'
+                            : status === 'rejected'
+                            ? 'Rechazado'
+                            : 'Por verificar'}
+                        </span>
+                      </td>
+                      <td style={{ textAlign: 'right' }}>
+                        <div
+                          style={{
+                            display: 'flex',
+                            gap: 6,
+                            justifyContent: 'flex-end',
+                            alignItems: 'center',
+                          }}
+                        >
+                          <button
+                            type="button"
+                            className="button secondary small"
+                            onClick={() => setActiveVoucherReturn(ret)}
+                            title="Ver e imprimir vale de devolución"
+                          >
+                            <Icon name="documents" size={14} /> Vale
+                          </button>
+                          {status === 'registered' && canVerifyStock && !isAuthor && (
+                            <>
+                              <button
+                                type="button"
+                                className="button primary small"
+                                onClick={() => startVerification(ret)}
+                              >
+                                Verificar
+                              </button>
+                              <button
+                                type="button"
+                                className="button danger small"
+                                onClick={() => {
+                                  setRejectingReturn(ret);
+                                  setRejectionReason('');
+                                  setError('');
+                                }}
+                              >
+                                Rechazar
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </div>
       </div>
 
       {/* Modal de Vale Imprimible */}
@@ -359,103 +425,161 @@ export function ReturnsView({ data }: ReturnsViewProps) {
 
       {/* Modal de Verificación de Devolución por Almacén */}
       {verifyingReturn && (
-        <Dialog title="Verificación Física de Devolución" wide onClose={() => !busy && setVerifyingReturn(null)}>
-          <form onSubmit={submitVerification} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div className="notice">
-              <strong>Vale: {String(verifyingReturn.voucher_number || 'VD')}</strong>
-              <p style={{ margin: '4px 0 0' }}>
-                Verifica las cantidades recibidas físicamente en almacén. Solo las unidades en <strong>buen estado</strong> se sumarán al inventario disponible.
-              </p>
-            </div>
+        <Dialog
+          title="Verificación Física de Devolución"
+          wide
+          onClose={() => !busy && setVerifyingReturn(null)}
+        >
+          <form className="editor-form" onSubmit={submitVerification}>
+            <div className="detail-body">
+              <div className="notice" style={{ marginBottom: 16 }}>
+                <strong>Vale: {String(verifyingReturn.voucher_number || 'VD')}</strong>
+                <p style={{ margin: '4px 0 0' }}>
+                  Verifica las cantidades recibidas físicamente en almacén. Solo las unidades en{' '}
+                  <strong>buen estado</strong> se sumarán al inventario disponible.
+                </p>
+              </div>
 
-            {error && <p className="form-error" role="alert">{error}</p>}
+              {error && (
+                <p className="form-error" role="alert" style={{ margin: '0 0 14px' }}>
+                  {error}
+                </p>
+              )}
 
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Material</th>
-                    <th style={{ textAlign: 'right' }}>Declarado</th>
-                    <th style={{ textAlign: 'right' }}>Buen Estado</th>
-                    <th style={{ textAlign: 'right' }}>Dañado</th>
-                    <th style={{ textAlign: 'right' }}>Faltante</th>
-                    <th>Observación</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.returnItems
-                    .filter((item) => item.return_id === verifyingReturn.id)
-                    .map((item) => {
-                      const mat = data.materials.find((m) => m.id === item.material_id);
-                      const unit = String(mat?.unit_of_measure ?? '');
-                      const decl = Number(item.qty_declared || item.quantity || 0);
+              <div className="table-wrap" style={{ border: '1px solid var(--line)', borderRadius: 10 }}>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Material</th>
+                      <th style={{ textAlign: 'right' }}>Declarado</th>
+                      <th style={{ textAlign: 'right' }}>Buen Estado</th>
+                      <th style={{ textAlign: 'right' }}>Dañado</th>
+                      <th style={{ textAlign: 'right' }}>Faltante</th>
+                      <th>Observación</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.returnItems
+                      .filter(item => item.return_id === verifyingReturn.id)
+                      .map(item => {
+                        const mat = data.materials.find(m => m.id === item.material_id);
+                        const unit = String(mat?.unit_of_measure ?? '');
+                        const decl = Number(item.qty_declared || item.quantity || 0);
 
-                      return (
-                        <tr key={String(item.id)}>
-                          <td>
-                            <strong>{String(mat?.name ?? 'Material')}</strong>
-                            <small className="table-subtitle">{String(mat?.sku ?? '')}</small>
-                          </td>
-                          <td style={{ textAlign: 'right' }}>
-                            {quantity(decl)} {unit}
-                          </td>
-                          <td style={{ textAlign: 'right' }}>
-                            <input
-                              type="number"
-                              min="0"
-                              max={decl}
-                              step="0.0001"
-                              style={{ width: 90, textAlign: 'right' }}
-                              value={verifiedGood[String(item.id)] ?? ''}
-                              onChange={(e) =>
-                                setVerifiedGood({ ...verifiedGood, [String(item.id)]: e.target.value })
-                              }
-                              required
-                            />
-                          </td>
-                          <td style={{ textAlign: 'right' }}>
-                            <input
-                              type="number"
-                              min="0"
-                              max={decl}
-                              step="0.0001"
-                              style={{ width: 90, textAlign: 'right' }}
-                              value={verifiedDamaged[String(item.id)] ?? ''}
-                              onChange={(e) =>
-                                setVerifiedDamaged({ ...verifiedDamaged, [String(item.id)]: e.target.value })
-                              }
-                              required
-                            />
-                          </td>
-                          <td style={{ textAlign: 'right' }}>
-                            <input
-                              type="number"
-                              min="0"
-                              max={decl}
-                              step="0.0001"
-                              style={{ width: 90, textAlign: 'right' }}
-                              value={verifiedMissing[String(item.id)] ?? ''}
-                              onChange={(e) =>
-                                setVerifiedMissing({ ...verifiedMissing, [String(item.id)]: e.target.value })
-                              }
-                              required
-                            />
-                          </td>
-                          <td>
-                            <input
-                              type="text"
-                              placeholder="Detalle (opcional)"
-                              value={conditionNotes[String(item.id)] ?? ''}
-                              onChange={(e) =>
-                                setConditionNotes({ ...conditionNotes, [String(item.id)]: e.target.value })
-                              }
-                            />
-                          </td>
-                        </tr>
-                      );
-                    })}
-                </tbody>
-              </table>
+                        return (
+                          <tr key={String(item.id)}>
+                            <td>
+                              <strong style={{ color: 'var(--text)' }}>
+                                {String(mat?.name ?? 'Material')}
+                              </strong>
+                              <small className="table-subtitle">{String(mat?.sku ?? '')}</small>
+                            </td>
+                            <td style={{ textAlign: 'right' }}>
+                              {quantity(decl)} {unit}
+                            </td>
+                            <td style={{ textAlign: 'right' }}>
+                              <input
+                                type="number"
+                                min="0"
+                                max={decl}
+                                step="0.0001"
+                                style={{
+                                  width: 92,
+                                  textAlign: 'right',
+                                  padding: '7px 9px',
+                                  borderRadius: 7,
+                                  border: '1px solid var(--line)',
+                                  background: 'var(--subtle)',
+                                  color: 'var(--text)',
+                                }}
+                                value={verifiedGood[String(item.id)] ?? ''}
+                                onChange={e =>
+                                  setVerifiedGood({
+                                    ...verifiedGood,
+                                    [String(item.id)]: e.target.value,
+                                  })
+                                }
+                                required
+                              />
+                            </td>
+                            <td style={{ textAlign: 'right' }}>
+                              <input
+                                type="number"
+                                min="0"
+                                max={decl}
+                                step="0.0001"
+                                style={{
+                                  width: 92,
+                                  textAlign: 'right',
+                                  padding: '7px 9px',
+                                  borderRadius: 7,
+                                  border: '1px solid var(--line)',
+                                  background: 'var(--subtle)',
+                                  color: 'var(--text)',
+                                }}
+                                value={verifiedDamaged[String(item.id)] ?? ''}
+                                onChange={e =>
+                                  setVerifiedDamaged({
+                                    ...verifiedDamaged,
+                                    [String(item.id)]: e.target.value,
+                                  })
+                                }
+                                required
+                              />
+                            </td>
+                            <td style={{ textAlign: 'right' }}>
+                              <input
+                                type="number"
+                                min="0"
+                                max={decl}
+                                step="0.0001"
+                                style={{
+                                  width: 92,
+                                  textAlign: 'right',
+                                  padding: '7px 9px',
+                                  borderRadius: 7,
+                                  border: '1px solid var(--line)',
+                                  background: 'var(--subtle)',
+                                  color: 'var(--text)',
+                                }}
+                                value={verifiedMissing[String(item.id)] ?? ''}
+                                onChange={e =>
+                                  setVerifiedMissing({
+                                    ...verifiedMissing,
+                                    [String(item.id)]: e.target.value,
+                                  })
+                                }
+                                required
+                              />
+                            </td>
+                            <td>
+                              <input
+                                type="text"
+                                placeholder="Detalle (opcional)"
+                                style={{
+                                  width: '100%',
+                                  minWidth: 140,
+                                  padding: '7px 9px',
+                                  borderRadius: 7,
+                                  border: '1px solid var(--line)',
+                                  background: 'var(--subtle)',
+                                  color: 'var(--text)',
+                                }}
+                                value={conditionNotes[String(item.id)] ?? ''}
+                                onChange={e =>
+                                  setConditionNotes({
+                                    ...conditionNotes,
+                                    [String(item.id)]: e.target.value,
+                                  })
+                                }
+                              />
+                            </td>
+                          </tr>
+                        );
+                      })}
+                  </tbody>
+                </table>
+              </div>
             </div>
 
             <div className="dialog-footer">
@@ -468,7 +592,8 @@ export function ReturnsView({ data }: ReturnsViewProps) {
                 Cancelar
               </button>
               <button type="submit" className="button primary" disabled={busy}>
-                {busy ? 'Verificando...' : 'Confirmar Verificación y Mover Stock'}
+                <Icon name="check" size={17} />
+                <span>{busy ? 'Verificando…' : 'Confirmar verificación y mover stock'}</span>
               </button>
             </div>
           </form>
@@ -477,26 +602,38 @@ export function ReturnsView({ data }: ReturnsViewProps) {
 
       {/* Modal de Rechazo de Devolución */}
       {rejectingReturn && (
-        <Dialog title="Rechazar Devolución" onClose={() => !busy && setRejectingReturn(null)}>
-          <form onSubmit={submitRejection} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <p>
-              Estás por rechazar la devolución <strong>{String(rejectingReturn.voucher_number || '')}</strong>.
-              El material no entrará a almacén y la devolución quedará observada.
-            </p>
+        <Dialog
+          title="Rechazar Devolución"
+          onClose={() => !busy && setRejectingReturn(null)}
+        >
+          <form className="editor-form" onSubmit={submitRejection}>
+            <div className="form-grid">
+              <p className="form-help full" style={{ margin: 0 }}>
+                Estás por rechazar la devolución{' '}
+                <strong>{String(rejectingReturn.voucher_number || '')}</strong>. El material no
+                entrará a almacén y la devolución quedará observada.
+              </p>
 
-            {error && <p className="form-error" role="alert">{error}</p>}
+              {error && (
+                <p className="form-error full" role="alert" style={{ margin: 0 }}>
+                  {error}
+                </p>
+              )}
 
-            <label>
-              Motivo del rechazo (mínimo 10 caracteres)
-              <textarea
-                rows={3}
-                required
-                minLength={10}
-                placeholder="Indica la razón por la que no se acepta la devolución..."
-                value={rejectionReason}
-                onChange={(e) => setRejectionReason(e.target.value)}
-              />
-            </label>
+              <label className="full">
+                <span>
+                  Motivo del rechazo <span className="required">* (mínimo 10 caracteres)</span>
+                </span>
+                <textarea
+                  rows={3}
+                  required
+                  minLength={10}
+                  placeholder="Indica la razón por la que no se acepta la devolución…"
+                  value={rejectionReason}
+                  onChange={e => setRejectionReason(e.target.value)}
+                />
+              </label>
+            </div>
 
             <div className="dialog-footer">
               <button
@@ -507,8 +644,8 @@ export function ReturnsView({ data }: ReturnsViewProps) {
               >
                 Cancelar
               </button>
-              <button type="submit" className="button primary danger" disabled={busy}>
-                {busy ? 'Rechazando...' : 'Rechazar Devolución'}
+              <button type="submit" className="button danger" disabled={busy}>
+                {busy ? 'Rechazando…' : 'Rechazar devolución'}
               </button>
             </div>
           </form>

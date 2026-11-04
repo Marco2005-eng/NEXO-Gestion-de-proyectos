@@ -3,12 +3,12 @@
 import { useState, useMemo, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Icon } from '@/components/shared/icon';
+import { Dialog } from '@/features/workspace/components/dialog';
 import { useWorkspaceSelection } from '@/features/workspace/components/selection-provider';
-import type { WorkspaceData, Row } from '@/features/workspace/domain/types';
+import type { WorkspaceData } from '@/features/workspace/domain/types';
 import type { MaterialPurchase, MaterialPurchaseItem } from '../domain/types';
 import {
   savePurchaseAction,
-  submitPurchaseAction,
   verifyPurchaseAction,
   cancelPurchaseAction,
   uploadVoucherAction,
@@ -55,13 +55,17 @@ export function PurchasesView({ data }: { data: WorkspaceData }) {
   // Formulario de compra
   const [formWarehouse, setFormWarehouse] = useState<string>('');
   const [formProject, setFormProject] = useState<string>('');
-  const [formVoucherType, setFormVoucherType] = useState<'factura' | 'boleta' | 'guia_remision' | 'recibo' | 'otro'>('factura');
+  const [formVoucherType, setFormVoucherType] = useState<
+    'factura' | 'boleta' | 'guia_remision' | 'recibo' | 'otro'
+  >('factura');
   const [formSeries, setFormSeries] = useState<string>('');
   const [formNumber, setFormNumber] = useState<string>('');
   const [formIssueDate, setFormIssueDate] = useState<string>(new Date().toISOString().split('T')[0]);
   const [formSupplierName, setFormSupplierName] = useState<string>('');
   const [formSupplierRuc, setFormSupplierRuc] = useState<string>('');
-  const [formItems, setFormItems] = useState<FormItem[]>([{ material_id: '', quantity: 1, unit_cost: 0 }]);
+  const [formItems, setFormItems] = useState<FormItem[]>([
+    { material_id: '', quantity: 1, unit_cost: 0 },
+  ]);
   const [voucherFile, setVoucherFile] = useState<File | null>(null);
   const [existingFilePath, setExistingFilePath] = useState<string | null>(null);
   const [existingFileHash, setExistingFileHash] = useState<string | null>(null);
@@ -77,7 +81,9 @@ export function PurchasesView({ data }: { data: WorkspaceData }) {
 
   // Almacenes de la organización
   const orgWarehouses = useMemo(() => {
-    return data.warehouses.filter(w => (!organizationId || w.organization_id === organizationId) && w.is_active !== false);
+    return data.warehouses.filter(
+      w => (!organizationId || w.organization_id === organizationId) && w.is_active !== false
+    );
   }, [data.warehouses, organizationId]);
 
   // Proyectos de la organización
@@ -119,7 +125,10 @@ export function PurchasesView({ data }: { data: WorkspaceData }) {
 
   // Cálculos del formulario
   const subtotal = useMemo(() => {
-    return formItems.reduce((acc, it) => acc + (Number(it.quantity) || 0) * (Number(it.unit_cost) || 0), 0);
+    return formItems.reduce(
+      (acc, it) => acc + (Number(it.quantity) || 0) * (Number(it.unit_cost) || 0),
+      0
+    );
   }, [formItems]);
 
   const taxAmount = useMemo(() => {
@@ -136,7 +145,7 @@ export function PurchasesView({ data }: { data: WorkspaceData }) {
   // Abrir modal de nueva compra
   const handleOpenCreate = () => {
     setEditingPurchase(null);
-    setFormWarehouse(orgWarehouses[0]?.id as string || '');
+    setFormWarehouse((orgWarehouses[0]?.id as string) || '');
     setFormProject('');
     setFormVoucherType('factura');
     setFormSeries('');
@@ -144,7 +153,9 @@ export function PurchasesView({ data }: { data: WorkspaceData }) {
     setFormIssueDate(new Date().toISOString().split('T')[0]);
     setFormSupplierName('');
     setFormSupplierRuc('');
-    setFormItems([{ material_id: orgMaterials[0]?.id as string || '', quantity: 1, unit_cost: 0 }]);
+    setFormItems([
+      { material_id: (orgMaterials[0]?.id as string) || '', quantity: 1, unit_cost: 0 },
+    ]);
     setVoucherFile(null);
     setExistingFilePath(null);
     setExistingFileHash(null);
@@ -165,9 +176,17 @@ export function PurchasesView({ data }: { data: WorkspaceData }) {
 
     const items = rawItems.filter(it => it.purchase_id === purchase.id);
     if (items.length > 0) {
-      setFormItems(items.map(it => ({ material_id: it.material_id, quantity: it.quantity, unit_cost: it.unit_cost })));
+      setFormItems(
+        items.map(it => ({
+          material_id: it.material_id,
+          quantity: it.quantity,
+          unit_cost: it.unit_cost,
+        }))
+      );
     } else {
-      setFormItems([{ material_id: orgMaterials[0]?.id as string || '', quantity: 1, unit_cost: 0 }]);
+      setFormItems([
+        { material_id: (orgMaterials[0]?.id as string) || '', quantity: 1, unit_cost: 0 },
+      ]);
     }
 
     setVoucherFile(null);
@@ -199,7 +218,10 @@ export function PurchasesView({ data }: { data: WorkspaceData }) {
       return;
     }
     if (formItems.some(it => !it.material_id || it.quantity <= 0 || it.unit_cost <= 0)) {
-      setFeedback({ ok: false, msg: 'Todos los ítems deben tener material, cantidad (>0) y costo unitario (>0).' });
+      setFeedback({
+        ok: false,
+        msg: 'Todos los ítems deben tener material, cantidad (>0) y costo unitario (>0).',
+      });
       return;
     }
 
@@ -222,7 +244,10 @@ export function PurchasesView({ data }: { data: WorkspaceData }) {
     }
 
     if (submit && (!filePath || !fileHash)) {
-      setFeedback({ ok: false, msg: 'Para enviar a verificación es obligatorio adjuntar el archivo del comprobante.' });
+      setFeedback({
+        ok: false,
+        msg: 'Para enviar a verificación es obligatorio adjuntar el archivo del comprobante.',
+      });
       return;
     }
 
@@ -290,7 +315,11 @@ export function PurchasesView({ data }: { data: WorkspaceData }) {
       if (promptAction.type === 'cancel') {
         res = await cancelPurchaseAction(promptAction.purchaseId, promptReason.trim());
       } else {
-        res = await verifyPurchaseAction(promptAction.purchaseId, promptAction.type, promptReason.trim());
+        res = await verifyPurchaseAction(
+          promptAction.purchaseId,
+          promptAction.type,
+          promptReason.trim()
+        );
       }
 
       setPromptAction(null);
@@ -305,74 +334,37 @@ export function PurchasesView({ data }: { data: WorkspaceData }) {
   };
 
   return (
-    <div style={{ padding: 24, maxWidth: 1280, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 20 }}>
+    <div className="page-content">
       {/* Encabezado */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 16 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <div
-            style={{
-              width: 42,
-              height: 42,
-              borderRadius: 10,
-              background: 'var(--accent-subtle, #e0f2fe)',
-              color: 'var(--accent, #0284c7)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <Icon name="download" size={24} />
-          </div>
-          <div>
-            <h1 style={{ margin: 0, fontSize: 24, fontWeight: 700, letterSpacing: '-0.02em' }}>
-              Compras con Comprobante
-            </h1>
-            <p style={{ margin: 0, fontSize: 13, color: 'var(--text-muted, #64748b)' }}>
-              Entrada formal a almacén con sustento digital, validación tributaria y verificación en dos pasos.
-            </p>
-          </div>
+      <header className="page-heading">
+        <div>
+          <span className="eyebrow">MATERIALES</span>
+          <h1>Compras con Comprobante</h1>
+          <p>
+            Entrada formal a almacén con sustento digital, validación tributaria y verificación en dos pasos.
+          </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleOpenCreate}
-          style={{
-            padding: '9px 18px',
-            borderRadius: 8,
-            border: 'none',
-            background: 'var(--accent, #0284c7)',
-            color: '#fff',
-            fontWeight: 600,
-            fontSize: 13,
-            cursor: 'pointer',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-          }}
-        >
-          <span>+ Registrar compra</span>
-        </button>
-      </div>
+        <div className="page-actions">
+          <button type="button" className="button primary" onClick={handleOpenCreate}>
+            <Icon name="plus" size={17} />
+            <span>Registrar compra</span>
+          </button>
+        </div>
+      </header>
 
       {feedback && (
         <div
-          style={{
-            padding: '12px 16px',
-            borderRadius: 8,
-            fontSize: 13,
-            background: feedback.ok ? '#f0fdf4' : '#fef2f2',
-            color: feedback.ok ? '#15803d' : '#b91c1c',
-            border: `1px solid ${feedback.ok ? '#bbf7d0' : '#fecaca'}`,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-          }}
+          className={'notice ' + (feedback.ok ? 'team-success' : '')}
+          role={feedback.ok ? 'status' : 'alert'}
+          style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}
         >
-          <span>{feedback.msg}</span>
+          <strong>{feedback.msg}</strong>
           <button
             type="button"
+            className="icon-button"
             onClick={() => setFeedback(null)}
-            style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'inherit' }}
+            aria-label="Cerrar aviso"
           >
             ✕
           </button>
@@ -380,180 +372,97 @@ export function PurchasesView({ data }: { data: WorkspaceData }) {
       )}
 
       {/* Tarjetas resumen */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
-        <button
-          type="button"
-          onClick={() => setSelectedStatus('all')}
-          style={{
-            padding: '14px 16px',
-            borderRadius: 10,
-            border: selectedStatus === 'all' ? '2px solid var(--accent)' : '1px solid var(--border)',
-            background: 'var(--card-bg, #fff)',
-            textAlign: 'left',
-            cursor: 'pointer',
-          }}
-        >
-          <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>Todas las compras</div>
-          <div style={{ fontSize: 24, fontWeight: 800 }}>{counts.all}</div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setSelectedStatus('pending_verification')}
-          style={{
-            padding: '14px 16px',
-            borderRadius: 10,
-            border: selectedStatus === 'pending_verification' ? '2px solid #b45309' : '1px solid var(--border)',
-            background: selectedStatus === 'pending_verification' ? '#fffbeb' : 'var(--card-bg, #fff)',
-            textAlign: 'left',
-            cursor: 'pointer',
-          }}
-        >
-          <div style={{ fontSize: 12, color: '#b45309', fontWeight: 600 }}>Por verificar</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#b45309' }}>{counts.pending}</div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setSelectedStatus('approved')}
-          style={{
-            padding: '14px 16px',
-            borderRadius: 10,
-            border: selectedStatus === 'approved' ? '2px solid #15803d' : '1px solid var(--border)',
-            background: selectedStatus === 'approved' ? '#f0fdf4' : 'var(--card-bg, #fff)',
-            textAlign: 'left',
-            cursor: 'pointer',
-          }}
-        >
-          <div style={{ fontSize: 12, color: '#15803d', fontWeight: 600 }}>Aprobadas</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#15803d' }}>{counts.approved}</div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setSelectedStatus('correction_requested')}
-          style={{
-            padding: '14px 16px',
-            borderRadius: 10,
-            border: selectedStatus === 'correction_requested' ? '2px solid #c2410c' : '1px solid var(--border)',
-            background: selectedStatus === 'correction_requested' ? '#fff7ed' : 'var(--card-bg, #fff)',
-            textAlign: 'left',
-            cursor: 'pointer',
-          }}
-        >
-          <div style={{ fontSize: 12, color: '#c2410c', fontWeight: 600 }}>Observadas</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#c2410c' }}>{counts.correction}</div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setSelectedStatus('blocked_budget')}
-          style={{
-            padding: '14px 16px',
-            borderRadius: 10,
-            border: selectedStatus === 'blocked_budget' ? '2px solid #dc2626' : '1px solid var(--border)',
-            background: selectedStatus === 'blocked_budget' ? '#fef2f2' : 'var(--card-bg, #fff)',
-            textAlign: 'left',
-            cursor: 'pointer',
-          }}
-        >
-          <div style={{ fontSize: 12, color: '#dc2626', fontWeight: 600 }}>Presupuesto insuficiente</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#dc2626' }}>{counts.blocked}</div>
-        </button>
+      <div className="kpi-filter-grid">
+        {[
+          { key: 'all', label: 'Todas las compras', count: counts.all, color: 'var(--accent)' },
+          {
+            key: 'pending_verification',
+            label: 'Por verificar',
+            count: counts.pending,
+            color: '#b45309',
+          },
+          { key: 'approved', label: 'Aprobadas', count: counts.approved, color: '#15803d' },
+          {
+            key: 'correction_requested',
+            label: 'Observadas',
+            count: counts.correction,
+            color: '#c2410c',
+          },
+          {
+            key: 'blocked_budget',
+            label: 'Presupuesto insuficiente',
+            count: counts.blocked,
+            color: '#dc2626',
+          },
+        ].map(card => {
+          const active = selectedStatus === card.key;
+          return (
+            <button
+              key={card.key}
+              type="button"
+              onClick={() => setSelectedStatus(card.key)}
+              className={'kpi-filter-card ' + (active ? 'is-active' : '')}
+              style={
+                active
+                  ? { borderColor: card.color, boxShadow: `0 0 0 2px ${card.color}22` }
+                  : undefined
+              }
+            >
+              <span style={{ color: active ? card.color : undefined }}>{card.label}</span>
+              <strong style={{ color: card.key !== 'all' ? card.color : undefined }}>
+                {card.count}
+              </strong>
+            </button>
+          );
+        })}
       </div>
 
       {/* Barra de filtros */}
-      <div
-        style={{
-          display: 'flex',
-          gap: 12,
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          padding: 12,
-          borderRadius: 10,
-          background: 'var(--card-bg, #fff)',
-          border: '1px solid var(--border)',
-        }}
-      >
-        <div style={{ flex: '1 1 240px', minWidth: 200 }}>
+      <div className="toolbar">
+        <label className="search-field">
+          <Icon name="search" size={18} />
           <input
-            type="text"
-            placeholder="Buscar por proveedor, RUC o número de comprobante..."
+            type="search"
+            placeholder="Buscar por proveedor, RUC o número de comprobante…"
             value={search}
             onChange={e => setSearch(e.target.value)}
-            style={{
-              width: '100%',
-              padding: '8px 12px',
-              borderRadius: 6,
-              border: '1px solid var(--border)',
-              fontSize: 13,
-              background: 'transparent',
-              color: 'inherit',
-            }}
           />
-        </div>
+        </label>
 
         {orgProjects.length > 0 && (
-          <div style={{ minWidth: 200 }}>
-            <select
-              value={selectedProject}
-              onChange={e => setSelectedProject(e.target.value)}
-              style={{
-                width: '100%',
-                padding: '8px 10px',
-                borderRadius: 6,
-                border: '1px solid var(--border)',
-                fontSize: 13,
-                background: 'var(--card-bg, #fff)',
-                color: 'inherit',
-              }}
-            >
-              <option value="all">Todos los proyectos</option>
-              {orgProjects.map(p => (
-                <option key={p.id as string} value={p.id as string}>
-                  {p.name as string}
-                </option>
-              ))}
-            </select>
-          </div>
+          <select
+            aria-label="Filtrar por proyecto"
+            value={selectedProject}
+            onChange={e => setSelectedProject(e.target.value)}
+          >
+            <option value="all">Todos los proyectos</option>
+            {orgProjects.map(p => (
+              <option key={p.id as string} value={p.id as string}>
+                {p.name as string}
+              </option>
+            ))}
+          </select>
         )}
       </div>
 
       {/* Lista de compras */}
       {filteredPurchases.length === 0 ? (
-        <div
-          style={{
-            padding: 48,
-            textAlign: 'center',
-            borderRadius: 12,
-            border: '1px dashed var(--border)',
-            background: 'var(--card-bg, #fff)',
-          }}
-        >
-          <div style={{ fontSize: 32, marginBottom: 8 }}>📦</div>
-          <h3 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>No hay compras registradas</h3>
-          <p style={{ margin: '6px 0 16px 0', fontSize: 13, color: 'var(--text-muted)' }}>
+        <div className="empty-state">
+          <span className="empty-icon">
+            <Icon name="download" size={30} />
+          </span>
+          <h3>No hay compras registradas</h3>
+          <p>
             Las compras con comprobante aumentan el stock físico y alimentan el kardex una vez verificadas.
           </p>
-          <button
-            type="button"
-            onClick={handleOpenCreate}
-            style={{
-              padding: '8px 16px',
-              borderRadius: 8,
-              border: 'none',
-              background: 'var(--accent)',
-              color: '#fff',
-              fontSize: 13,
-              fontWeight: 600,
-              cursor: 'pointer',
-            }}
-          >
-            + Registrar primera compra
-          </button>
+          <div style={{ marginTop: 18 }}>
+            <button type="button" className="button primary" onClick={handleOpenCreate}>
+              <Icon name="plus" size={17} /> Registrar primera compra
+            </button>
+          </div>
         </div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {filteredPurchases.map(purchase => {
             const statusConfig = STATUS_LABELS[purchase.status] || {
               label: purchase.status,
@@ -566,27 +475,33 @@ export function PurchasesView({ data }: { data: WorkspaceData }) {
             const items = rawItems.filter(it => it.purchase_id === purchase.id);
 
             return (
-              <div
+              <article
                 key={purchase.id}
+                className="panel"
                 style={{
-                  padding: 18,
-                  borderRadius: 10,
-                  border: '1px solid var(--border)',
-                  background: 'var(--card-bg, #fff)',
+                  padding: '20px 24px',
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: 12,
+                  gap: 14,
                 }}
               >
                 {/* Cabecera de compra */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12 }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'flex-start',
+                    flexWrap: 'wrap',
+                    gap: 14,
+                  }}
+                >
                   <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                       <span
                         style={{
                           fontSize: 11,
                           fontWeight: 700,
-                          padding: '2px 8px',
+                          padding: '3px 9px',
                           borderRadius: 6,
                           background: statusConfig.bg,
                           color: statusConfig.color,
@@ -596,79 +511,82 @@ export function PurchasesView({ data }: { data: WorkspaceData }) {
                         {statusConfig.label}
                       </span>
 
-                      <span
-                        style={{
-                          fontSize: 11,
-                          fontWeight: 600,
-                          padding: '2px 8px',
-                          borderRadius: 6,
-                          background: 'var(--border)',
-                          textTransform: 'uppercase',
-                        }}
-                      >
+                      <span className="tag" style={{ textTransform: 'uppercase', fontWeight: 600 }}>
                         {purchase.voucher_type}
                       </span>
 
-                      <span style={{ fontSize: 15, fontWeight: 700 }}>
+                      <strong style={{ fontSize: 16 }}>
                         {purchase.voucher_series}-{purchase.voucher_number}
-                      </span>
+                      </strong>
 
                       {purchase.legacy_without_voucher && (
-                        <span style={{ fontSize: 11, color: '#64748b', fontStyle: 'italic' }}>
+                        <span className="muted" style={{ fontSize: 11, fontStyle: 'italic' }}>
                           (Histórica sin comprobante digital)
                         </span>
                       )}
                     </div>
 
-                    <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-main)', marginTop: 4 }}>
-                      {purchase.supplier_name} <span style={{ color: 'var(--text-muted)' }}>· RUC {purchase.supplier_tax_id}</span>
+                    <div style={{ fontSize: 14, fontWeight: 600, marginTop: 6 }}>
+                      {purchase.supplier_name}{' '}
+                      <span className="muted" style={{ fontWeight: 400 }}>
+                        · RUC {purchase.supplier_tax_id}
+                      </span>
                     </div>
 
-                    <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2, display: 'flex', gap: 14, flexWrap: 'wrap' }}>
-                      <span>📅 Emisión: {purchase.issue_date}</span>
-                      <span>🏭 Almacén: {warehouse?.name ? String(warehouse.name) : 'Almacén general'}</span>
-                      {project && <span>📁 Proyecto: {String(project.name)}</span>}
+                    <div
+                      className="muted"
+                      style={{
+                        fontSize: 12,
+                        marginTop: 6,
+                        display: 'flex',
+                        gap: 16,
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <span>Emisión: {purchase.issue_date}</span>
+                      <span>
+                        Almacén: {warehouse?.name ? String(warehouse.name) : 'Almacén general'}
+                      </span>
+                      {project && <span>Proyecto: {String(project.name)}</span>}
                     </div>
                   </div>
 
                   <div style={{ textAlign: 'right' }}>
-                    <div style={{ fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 600 }}>
+                    <span
+                      className="muted"
+                      style={{ fontSize: 10, textTransform: 'uppercase', fontWeight: 700, letterSpacing: '0.6px' }}
+                    >
                       Total Facturado
+                    </span>
+                    <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--accent)', marginTop: 2 }}>
+                      S/{' '}
+                      {Number(purchase.total).toLocaleString('es-PE', {
+                        minimumFractionDigits: 2,
+                        maximumFractionDigits: 2,
+                      })}
                     </div>
-                    <div style={{ fontSize: 20, fontWeight: 800, color: 'var(--text-main)' }}>
-                      S/ {Number(purchase.total).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </div>
-                    <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                      Subtotal S/ {Number(purchase.subtotal).toFixed(2)} + IGV S/ {Number(purchase.tax_amount).toFixed(2)}
-                    </div>
+                    <small className="muted" style={{ fontSize: 11 }}>
+                      Subtotal S/ {Number(purchase.subtotal).toFixed(2)} + IGV S/{' '}
+                      {Number(purchase.tax_amount).toFixed(2)}
+                    </small>
                   </div>
                 </div>
 
                 {/* Motivos de observación o anulación */}
                 {purchase.rejection_reason && (
-                  <div
-                    style={{
-                      padding: '8px 12px',
-                      borderRadius: 6,
-                      background: '#fff7ed',
-                      border: '1px solid #fed7aa',
-                      color: '#c2410c',
-                      fontSize: 12,
-                    }}
-                  >
+                  <div className="notice" style={{ marginBottom: 0 }}>
                     <strong>Observación del verificador:</strong> {purchase.rejection_reason}
                   </div>
                 )}
 
                 {purchase.cancellation_reason && (
                   <div
+                    className="notice"
                     style={{
-                      padding: '8px 12px',
-                      borderRadius: 6,
+                      marginBottom: 0,
                       background: '#fef2f2',
-                      border: '1px solid #fecaca',
+                      borderColor: '#fecaca',
                       color: '#b91c1c',
-                      fontSize: 12,
                     }}
                   >
                     <strong>Motivo de anulación:</strong> {purchase.cancellation_reason}
@@ -677,32 +595,35 @@ export function PurchasesView({ data }: { data: WorkspaceData }) {
 
                 {/* Detalle de ítems */}
                 {items.length > 0 && (
-                  <div style={{ overflowX: 'auto', borderTop: '1px solid var(--border)', paddingTop: 10 }}>
-                    <table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
+                  <div className="table-wrap" style={{ border: '1px solid var(--line)', borderRadius: 10 }}>
+                    <table>
                       <thead>
-                        <tr style={{ color: 'var(--text-muted)', textAlign: 'left' }}>
-                          <th style={{ paddingBottom: 6 }}>Material</th>
-                          <th style={{ paddingBottom: 6, textAlign: 'right' }}>Cantidad</th>
-                          <th style={{ paddingBottom: 6, textAlign: 'right' }}>Costo Unit.</th>
-                          <th style={{ paddingBottom: 6, textAlign: 'right' }}>Total</th>
+                        <tr>
+                          <th>Material</th>
+                          <th style={{ textAlign: 'right' }}>Cantidad</th>
+                          <th style={{ textAlign: 'right' }}>Costo Unit.</th>
+                          <th style={{ textAlign: 'right' }}>Importe Total</th>
                         </tr>
                       </thead>
                       <tbody>
                         {items.map(it => {
                           const mat = orgMaterials.find(m => m.id === it.material_id);
                           return (
-                            <tr key={it.id} style={{ borderTop: '1px dashed var(--border)' }}>
-                              <td style={{ padding: '6px 0' }}>
-                                <span style={{ fontWeight: 600 }}>{mat?.name ? String(mat.name) : 'Material'}</span>
-                                {mat?.sku && <span style={{ color: 'var(--text-muted)', marginLeft: 6 }}>({String(mat.sku)})</span>}
+                            <tr key={it.id}>
+                              <td>
+                                <strong style={{ color: 'var(--text)' }}>
+                                  {mat?.name ? String(mat.name) : 'Material'}
+                                </strong>
+                                {mat?.sku && (
+                                  <small className="table-subtitle">SKU: {String(mat.sku)}</small>
+                                )}
                               </td>
-                              <td style={{ padding: '6px 0', textAlign: 'right' }}>
-                                {Number(it.quantity).toFixed(2)} {mat?.unit_of_measure ? String(mat.unit_of_measure) : ''}
+                              <td style={{ textAlign: 'right' }}>
+                                {Number(it.quantity).toFixed(2)}{' '}
+                                {mat?.unit_of_measure ? String(mat.unit_of_measure) : ''}
                               </td>
-                              <td style={{ padding: '6px 0', textAlign: 'right' }}>
-                                S/ {Number(it.unit_cost).toFixed(2)}
-                              </td>
-                              <td style={{ padding: '6px 0', textAlign: 'right', fontWeight: 600 }}>
+                              <td style={{ textAlign: 'right' }}>S/ {Number(it.unit_cost).toFixed(2)}</td>
+                              <td style={{ textAlign: 'right', fontWeight: 700, color: 'var(--text)' }}>
                                 S/ {Number(it.line_total).toFixed(2)}
                               </td>
                             </tr>
@@ -721,7 +642,7 @@ export function PurchasesView({ data }: { data: WorkspaceData }) {
                     justifyContent: 'space-between',
                     flexWrap: 'wrap',
                     gap: 10,
-                    borderTop: '1px solid var(--border)',
+                    borderTop: '1px solid var(--line)',
                     paddingTop: 12,
                   }}
                 >
@@ -729,87 +650,52 @@ export function PurchasesView({ data }: { data: WorkspaceData }) {
                     {purchase.voucher_file_path ? (
                       <button
                         type="button"
+                        className="button secondary small"
                         onClick={() => handleViewVoucher(purchase.voucher_file_path)}
-                        style={{
-                          padding: '6px 12px',
-                          borderRadius: 6,
-                          border: '1px solid var(--border)',
-                          background: 'transparent',
-                          fontSize: 12,
-                          cursor: 'pointer',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 4,
-                        }}
                       >
-                        <span>📄 Ver comprobante</span>
+                        <Icon name="documents" size={15} />
+                        <span>Ver comprobante digital</span>
                       </button>
                     ) : (
-                      <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Sin archivo adjunto</span>
+                      <span className="muted" style={{ fontSize: 12 }}>
+                        Sin archivo adjunto
+                      </span>
                     )}
                   </div>
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    {/* Caso 1: En borrador -> Enviar a verificación */}
                     {purchase.status === 'draft' && isCreator && (
                       <button
                         type="button"
+                        className="button secondary small"
                         onClick={() => handleOpenEdit(purchase)}
-                        style={{
-                          padding: '6px 12px',
-                          borderRadius: 6,
-                          border: '1px solid var(--accent)',
-                          background: 'transparent',
-                          color: 'var(--accent)',
-                          fontSize: 12,
-                          fontWeight: 600,
-                          cursor: 'pointer',
-                        }}
                       >
                         Adjuntar comprobante y enviar
                       </button>
                     )}
 
-                    {/* Caso 2: Observada -> Subsanar para el creador */}
                     {purchase.status === 'correction_requested' && isCreator && (
                       <button
                         type="button"
+                        className="button primary small"
                         onClick={() => handleOpenEdit(purchase)}
-                        style={{
-                          padding: '6px 14px',
-                          borderRadius: 6,
-                          border: 'none',
-                          background: '#c2410c',
-                          color: '#fff',
-                          fontSize: 12,
-                          fontWeight: 600,
-                          cursor: 'pointer',
-                        }}
                       >
                         Subsanar observación y reenviar
                       </button>
                     )}
 
-                    {/* Caso 3: Por verificar / Bloqueada por presupuesto -> Verificador (con SoD) */}
-                    {(purchase.status === 'pending_verification' || purchase.status === 'blocked_budget') && (
+                    {(purchase.status === 'pending_verification' ||
+                      purchase.status === 'blocked_budget') && (
                       <>
                         {isCreator ? (
-                          <span
-                            style={{
-                              fontSize: 12,
-                              color: 'var(--text-muted)',
-                              fontStyle: 'italic',
-                              padding: '4px 8px',
-                              background: 'var(--border)',
-                              borderRadius: 4,
-                            }}
-                          >
+                          <span className="tag">
                             Esperando verificación de otro usuario (SoD)
                           </span>
                         ) : (
                           <>
                             <button
                               type="button"
+                              className="button secondary small"
                               disabled={isPending}
                               onClick={() => {
                                 setPromptAction({
@@ -818,22 +704,13 @@ export function PurchasesView({ data }: { data: WorkspaceData }) {
                                   title: 'Observar compra y solicitar corrección',
                                 });
                               }}
-                              style={{
-                                padding: '6px 12px',
-                                borderRadius: 6,
-                                border: '1px solid #fed7aa',
-                                background: '#fff7ed',
-                                color: '#c2410c',
-                                fontSize: 12,
-                                fontWeight: 600,
-                                cursor: 'pointer',
-                              }}
                             >
                               Observar
                             </button>
 
                             <button
                               type="button"
+                              className="button danger small"
                               disabled={isPending}
                               onClick={() => {
                                 setPromptAction({
@@ -842,25 +719,20 @@ export function PurchasesView({ data }: { data: WorkspaceData }) {
                                   title: 'Rechazar compra formalmente',
                                 });
                               }}
-                              style={{
-                                padding: '6px 12px',
-                                borderRadius: 6,
-                                border: '1px solid #fecaca',
-                                background: '#fef2f2',
-                                color: '#b91c1c',
-                                fontSize: 12,
-                                fontWeight: 600,
-                                cursor: 'pointer',
-                              }}
                             >
                               Rechazar
                             </button>
 
                             <button
                               type="button"
+                              className="button primary small"
                               disabled={isPending}
                               onClick={() => {
-                                if (confirm(`¿Aprobar compra ${purchase.voucher_series}-${purchase.voucher_number}? Ingresará de inmediato al inventario físico.`)) {
+                                if (
+                                  confirm(
+                                    `¿Aprobar compra ${purchase.voucher_series}-${purchase.voucher_number}? Ingresará de inmediato al inventario físico.`
+                                  )
+                                ) {
                                   startTransition(async () => {
                                     const res = await verifyPurchaseAction(purchase.id, 'approve');
                                     if (res.ok) {
@@ -872,28 +744,19 @@ export function PurchasesView({ data }: { data: WorkspaceData }) {
                                   });
                                 }
                               }}
-                              style={{
-                                padding: '6px 14px',
-                                borderRadius: 6,
-                                border: 'none',
-                                background: '#15803d',
-                                color: '#fff',
-                                fontSize: 12,
-                                fontWeight: 600,
-                                cursor: 'pointer',
-                              }}
                             >
-                              Aprobar ingreso
+                              <Icon name="check" size={15} />
+                              <span>Aprobar ingreso</span>
                             </button>
                           </>
                         )}
                       </>
                     )}
 
-                    {/* Caso 4: Aprobada -> Anulación con contra-movimiento */}
                     {purchase.status === 'approved' && (
                       <button
                         type="button"
+                        className="button secondary small"
                         disabled={isPending}
                         onClick={() => {
                           setPromptAction({
@@ -902,22 +765,13 @@ export function PurchasesView({ data }: { data: WorkspaceData }) {
                             title: 'Anular compra aprobada (reversión de inventario y costo)',
                           });
                         }}
-                        style={{
-                          padding: '6px 12px',
-                          borderRadius: 6,
-                          border: '1px solid var(--border)',
-                          background: 'transparent',
-                          color: '#64748b',
-                          fontSize: 12,
-                          cursor: 'pointer',
-                        }}
                       >
-                        Anular
+                        Anular compra
                       </button>
                     )}
                   </div>
                 </div>
-              </div>
+              </article>
             );
           })}
         </div>
@@ -925,439 +779,352 @@ export function PurchasesView({ data }: { data: WorkspaceData }) {
 
       {/* Modal de Registro / Edición de Compra */}
       {showModal && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(0,0,0,0.5)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 1000,
-            padding: 16,
-          }}
+        <Dialog
+          title={
+            editingPurchase
+              ? `Subsanar Compra ${editingPurchase.voucher_series}-${editingPurchase.voucher_number}`
+              : 'Registrar Compra con Comprobante'
+          }
+          wide
+          onClose={() => !isPending && !uploadingFile && setShowModal(false)}
         >
-          <div
-            style={{
-              background: 'var(--card-bg, #fff)',
-              borderRadius: 12,
-              padding: 24,
-              maxWidth: 720,
-              width: '100%',
-              maxHeight: '90vh',
-              overflowY: 'auto',
-              boxShadow: '0 20px 25px -5px rgba(0,0,0,0.2)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 16,
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>
-                {editingPurchase ? `Subsanar Compra ${editingPurchase.voucher_series}-${editingPurchase.voucher_number}` : 'Nueva Compra con Comprobante'}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setShowModal(false)}
-                style={{ background: 'transparent', border: 'none', fontSize: 18, cursor: 'pointer' }}
-              >
-                ✕
-              </button>
-            </div>
-
-            {/* Datos del proveedor y comprobante */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
-              <div>
-                <label style={{ fontSize: 12, fontWeight: 600, display: 'block', marginBottom: 4 }}>
-                  Proveedor (Razón Social) *
-                </label>
-                <input
-                  type="text"
-                  placeholder="Ej. Aceros Arequipa SAC"
-                  value={formSupplierName}
-                  onChange={e => setFormSupplierName(e.target.value)}
-                  style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid var(--border)', fontSize: 13 }}
-                />
+          <div className="editor-form">
+            <div className="form-grid">
+              <div className="form-section-header full">
+                <span className="request-step">01</span>
+                <div>
+                  <h3>Proveedor y datos del comprobante</h3>
+                  <p>Registra la información tributaria tal como figura en el comprobante físico o electrónico.</p>
+                </div>
               </div>
 
-              <div>
-                <label style={{ fontSize: 12, fontWeight: 600, display: 'block', marginBottom: 4 }}>
-                  RUC del Proveedor (11 dígitos) *
-                </label>
+              <label>
+                <span>
+                  Proveedor (Razón Social) <span className="required">*</span>
+                </span>
+                <input
+                  type="text"
+                  placeholder="Ej.: Aceros Arequipa S.A.C."
+                  value={formSupplierName}
+                  onChange={e => setFormSupplierName(e.target.value)}
+                />
+              </label>
+
+              <label>
+                <span>
+                  RUC del Proveedor (11 dígitos) <span className="required">*</span>
+                </span>
                 <input
                   type="text"
                   maxLength={11}
                   placeholder="20123456789"
                   value={formSupplierRuc}
                   onChange={e => setFormSupplierRuc(e.target.value.replace(/\D/g, ''))}
-                  style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid var(--border)', fontSize: 13 }}
                 />
-              </div>
+              </label>
 
-              <div>
-                <label style={{ fontSize: 12, fontWeight: 600, display: 'block', marginBottom: 4 }}>
-                  Tipo de Comprobante *
-                </label>
+              <label>
+                <span>
+                  Tipo de comprobante <span className="required">*</span>
+                </span>
                 <select
                   value={formVoucherType}
                   onChange={e => setFormVoucherType(e.target.value as any)}
-                  style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid var(--border)', fontSize: 13 }}
                 >
-                  <option value="factura">Factura</option>
+                  <option value="factura">Factura Electrónica</option>
                   <option value="boleta">Boleta de Venta</option>
                   <option value="guia_remision">Guía de Remisión</option>
-                  <option value="recibo">Recibo</option>
-                  <option value="otro">Otro</option>
+                  <option value="recibo">Recibo por Honorarios / Otro</option>
+                  <option value="otro">Otro documento</option>
                 </select>
-              </div>
+              </label>
 
-              <div>
-                <label style={{ fontSize: 12, fontWeight: 600, display: 'block', marginBottom: 4 }}>
-                  Serie *
-                </label>
-                <input
-                  type="text"
-                  placeholder="F001"
-                  value={formSeries}
-                  onChange={e => setFormSeries(e.target.value.toUpperCase())}
-                  style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid var(--border)', fontSize: 13 }}
-                />
-              </div>
-
-              <div>
-                <label style={{ fontSize: 12, fontWeight: 600, display: 'block', marginBottom: 4 }}>
-                  Número *
-                </label>
-                <input
-                  type="text"
-                  placeholder="00012345"
-                  value={formNumber}
-                  onChange={e => setFormNumber(e.target.value)}
-                  style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid var(--border)', fontSize: 13 }}
-                />
-              </div>
-
-              <div>
-                <label style={{ fontSize: 12, fontWeight: 600, display: 'block', marginBottom: 4 }}>
-                  Fecha de Emisión *
-                </label>
+              <label>
+                <span>
+                  Fecha de emisión <span className="required">*</span>
+                </span>
                 <input
                   type="date"
                   max={new Date().toISOString().split('T')[0]}
                   value={formIssueDate}
                   onChange={e => setFormIssueDate(e.target.value)}
-                  style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid var(--border)', fontSize: 13 }}
                 />
+              </label>
+
+              <label>
+                <span>
+                  Serie <span className="required">*</span>
+                </span>
+                <input
+                  type="text"
+                  placeholder="F001"
+                  value={formSeries}
+                  onChange={e => setFormSeries(e.target.value.toUpperCase())}
+                />
+              </label>
+
+              <label>
+                <span>
+                  Número correlativo <span className="required">*</span>
+                </span>
+                <input
+                  type="text"
+                  placeholder="00012345"
+                  value={formNumber}
+                  onChange={e => setFormNumber(e.target.value)}
+                />
+              </label>
+
+              <div className="form-section-header full">
+                <span className="request-step">02</span>
+                <div>
+                  <h3>Almacén de destino e imputación</h3>
+                  <p>Define a qué almacén ingresará el stock y si el gasto afecta el presupuesto de un proyecto.</p>
+                </div>
               </div>
 
-              <div>
-                <label style={{ fontSize: 12, fontWeight: 600, display: 'block', marginBottom: 4 }}>
-                  Almacén Destino *
-                </label>
-                <select
-                  value={formWarehouse}
-                  onChange={e => setFormWarehouse(e.target.value)}
-                  style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid var(--border)', fontSize: 13 }}
-                >
+              <label>
+                <span>
+                  Almacén de destino <span className="required">*</span>
+                </span>
+                <select value={formWarehouse} onChange={e => setFormWarehouse(e.target.value)}>
                   {orgWarehouses.map(w => (
                     <option key={w.id as string} value={w.id as string}>
                       {w.name as string}
                     </option>
                   ))}
                 </select>
-              </div>
+              </label>
 
-              <div>
-                <label style={{ fontSize: 12, fontWeight: 600, display: 'block', marginBottom: 4 }}>
-                  Proyecto Afectado (opcional)
-                </label>
-                <select
-                  value={formProject}
-                  onChange={e => setFormProject(e.target.value)}
-                  style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid var(--border)', fontSize: 13 }}
-                >
-                  <option value="">Ninguno (Uso general / Stock)</option>
+              <label>
+                <span>Proyecto afectado (opcional)</span>
+                <select value={formProject} onChange={e => setFormProject(e.target.value)}>
+                  <option value="">Ninguno (Stock general de organización)</option>
                   {orgProjects.map(p => (
                     <option key={p.id as string} value={p.id as string}>
                       {p.name as string}
                     </option>
                   ))}
                 </select>
-              </div>
-            </div>
+              </label>
 
-            {/* Ítems de la compra */}
-            <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                <span style={{ fontSize: 13, fontWeight: 700 }}>Materiales Facturados</span>
+              <div className="form-section-header full">
+                <span className="request-step">03</span>
+                <div style={{ flex: 1 }}>
+                  <h3>Materiales facturados</h3>
+                  <p>Detalla las unidades y costos unitarios sin IGV.</p>
+                </div>
                 <button
                   type="button"
-                  onClick={() => setFormItems([...formItems, { material_id: orgMaterials[0]?.id as string || '', quantity: 1, unit_cost: 0 }])}
-                  style={{
-                    padding: '4px 8px',
-                    borderRadius: 6,
-                    border: '1px solid var(--border)',
-                    background: 'transparent',
-                    fontSize: 12,
-                    cursor: 'pointer',
-                  }}
+                  className="button secondary small"
+                  onClick={() =>
+                    setFormItems([
+                      ...formItems,
+                      {
+                        material_id: (orgMaterials[0]?.id as string) || '',
+                        quantity: 1,
+                        unit_cost: 0,
+                      },
+                    ])
+                  }
                 >
-                  + Agregar material
+                  <Icon name="plus" size={14} /> Agregar ítem
                 </button>
               </div>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div className="full" style={{ display: 'grid', gap: 10 }}>
                 {formItems.map((item, idx) => (
-                  <div
-                    key={idx}
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: '2fr 1fr 1fr auto',
-                      gap: 8,
-                      alignItems: 'center',
-                    }}
-                  >
-                    <select
-                      value={item.material_id}
-                      onChange={e => {
-                        const copy = [...formItems];
-                        copy[idx].material_id = e.target.value;
-                        setFormItems(copy);
-                      }}
-                      style={{ padding: '7px 8px', borderRadius: 6, border: '1px solid var(--border)', fontSize: 12 }}
-                    >
-                      {orgMaterials.map(m => (
-                        <option key={m.id as string} value={m.id as string}>
-                          {m.name as string} ({m.unit_of_measure as string})
-                        </option>
-                      ))}
-                    </select>
+                  <div key={idx} className="form-item-card">
+                    <div className="form-item-grid-3">
+                      <label>
+                        <span>Material</span>
+                        <select
+                          value={item.material_id}
+                          onChange={e => {
+                            const copy = [...formItems];
+                            copy[idx].material_id = e.target.value;
+                            setFormItems(copy);
+                          }}
+                        >
+                          {orgMaterials.map(m => (
+                            <option key={m.id as string} value={m.id as string}>
+                              {m.name as string} ({m.unit_of_measure as string})
+                            </option>
+                          ))}
+                        </select>
+                      </label>
 
-                    <input
-                      type="number"
-                      min={0.01}
-                      step="any"
-                      placeholder="Cantidad"
-                      value={item.quantity || ''}
-                      onChange={e => {
-                        const copy = [...formItems];
-                        copy[idx].quantity = parseFloat(e.target.value) || 0;
-                        setFormItems(copy);
-                      }}
-                      style={{ padding: '7px 8px', borderRadius: 6, border: '1px solid var(--border)', fontSize: 12 }}
-                    />
+                      <label>
+                        <span>Cantidad</span>
+                        <input
+                          type="number"
+                          min={0.01}
+                          step="any"
+                          placeholder="0.00"
+                          value={item.quantity || ''}
+                          onChange={e => {
+                            const copy = [...formItems];
+                            copy[idx].quantity = parseFloat(e.target.value) || 0;
+                            setFormItems(copy);
+                          }}
+                        />
+                      </label>
 
-                    <input
-                      type="number"
-                      min={0.01}
-                      step="any"
-                      placeholder="Costo Unit. S/"
-                      value={item.unit_cost || ''}
-                      onChange={e => {
-                        const copy = [...formItems];
-                        copy[idx].unit_cost = parseFloat(e.target.value) || 0;
-                        setFormItems(copy);
-                      }}
-                      style={{ padding: '7px 8px', borderRadius: 6, border: '1px solid var(--border)', fontSize: 12 }}
-                    />
+                      <label>
+                        <span>Costo Unit. (S/)</span>
+                        <input
+                          type="number"
+                          min={0.01}
+                          step="any"
+                          placeholder="0.00"
+                          value={item.unit_cost || ''}
+                          onChange={e => {
+                            const copy = [...formItems];
+                            copy[idx].unit_cost = parseFloat(e.target.value) || 0;
+                            setFormItems(copy);
+                          }}
+                        />
+                      </label>
 
-                    {formItems.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => setFormItems(formItems.filter((_, i) => i !== idx))}
-                        style={{ background: 'transparent', border: 'none', color: '#b91c1c', cursor: 'pointer', fontSize: 16 }}
-                      >
-                        ✕
-                      </button>
-                    )}
+                      {formItems.length > 1 && (
+                        <button
+                          type="button"
+                          className="icon-button"
+                          aria-label="Eliminar ítem"
+                          onClick={() => setFormItems(formItems.filter((_, i) => i !== idx))}
+                          style={{ color: '#c64b49', alignSelf: 'end', marginBottom: 4 }}
+                        >
+                          <Icon name="close" size={16} />
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ))}
-              </div>
 
-              {/* Resumen numérico */}
-              <div
-                style={{
-                  marginTop: 12,
-                  padding: 12,
-                  borderRadius: 8,
-                  background: 'var(--border)',
-                  display: 'flex',
-                  justifyContent: 'flex-end',
-                  gap: 20,
-                  fontSize: 13,
-                }}
-              >
-                <div>Subtotal: <strong>S/ {subtotal.toFixed(2)}</strong></div>
-                <div>IGV (18%): <strong>S/ {taxAmount.toFixed(2)}</strong></div>
-                <div>Total Factura: <strong style={{ color: 'var(--accent)', fontSize: 15 }}>S/ {total.toFixed(2)}</strong></div>
-              </div>
-            </div>
-
-            {/* Archivo adjunto del comprobante */}
-            <div style={{ borderTop: '1px solid var(--border)', paddingTop: 12 }}>
-              <label style={{ fontSize: 12, fontWeight: 700, display: 'block', marginBottom: 4 }}>
-                Archivo Digital del Comprobante (PDF, JPG, PNG · máx. 20 MB) *
-              </label>
-              <input
-                type="file"
-                accept=".pdf,.jpg,.jpeg,.png,.webp"
-                onChange={e => {
-                  if (e.target.files?.[0]) {
-                    setVoucherFile(e.target.files[0]);
-                  }
-                }}
-                style={{ fontSize: 12 }}
-              />
-              {existingFilePath && !voucherFile && (
-                <div style={{ fontSize: 12, color: '#15803d', marginTop: 4 }}>
-                  ✓ Archivo actual conservado ({existingFilePath})
+                <div className="request-total">
+                  <div>
+                    <span>Resumen del comprobante</span>
+                    <small>
+                      Subtotal: S/ {subtotal.toFixed(2)} · IGV (18%): S/ {taxAmount.toFixed(2)}
+                    </small>
+                  </div>
+                  <strong>S/ {total.toFixed(2)}</strong>
                 </div>
-              )}
+              </div>
+
+              <div className="full">
+                <label className="document-upload-box">
+                  <span className="document-upload-icon">
+                    <Icon name="documents" size={22} />
+                  </span>
+                  <strong>
+                    Archivo digital del comprobante <span className="required">*</span>
+                  </strong>
+                  <span>Formatos aceptados: PDF, JPG, PNG o WEBP (máx. 20 MB)</span>
+                  <input
+                    type="file"
+                    accept=".pdf,.jpg,.jpeg,.png,.webp"
+                    onChange={e => {
+                      if (e.target.files?.[0]) {
+                        setVoucherFile(e.target.files[0]);
+                      }
+                    }}
+                  />
+                  {existingFilePath && !voucherFile && (
+                    <small style={{ color: '#15803d', fontWeight: 600 }}>
+                      ✓ Archivo actual conservado ({existingFilePath})
+                    </small>
+                  )}
+                </label>
+              </div>
             </div>
 
-            {/* Botones de acción del modal */}
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 12 }}>
+            <div className="dialog-footer">
               <button
                 type="button"
+                className="button secondary"
                 disabled={isPending || uploadingFile}
                 onClick={() => setShowModal(false)}
-                style={{
-                  padding: '8px 14px',
-                  borderRadius: 6,
-                  border: '1px solid var(--border)',
-                  background: 'transparent',
-                  fontSize: 13,
-                  cursor: 'pointer',
-                }}
               >
                 Cancelar
               </button>
 
               <button
                 type="button"
+                className="button secondary"
                 disabled={isPending || uploadingFile}
                 onClick={() => handleSavePurchase(false)}
-                style={{
-                  padding: '8px 14px',
-                  borderRadius: 6,
-                  border: '1px solid var(--border)',
-                  background: 'var(--card-bg, #fff)',
-                  fontSize: 13,
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                }}
               >
-                Guardar Borrador
+                Guardar borrador
               </button>
 
               <button
                 type="button"
+                className="button primary"
                 disabled={isPending || uploadingFile}
                 onClick={() => handleSavePurchase(true)}
-                style={{
-                  padding: '8px 16px',
-                  borderRadius: 6,
-                  border: 'none',
-                  background: 'var(--accent, #0284c7)',
-                  color: '#fff',
-                  fontSize: 13,
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                }}
               >
-                {uploadingFile ? 'Subiendo archivo...' : isPending ? 'Procesando...' : 'Enviar a Verificación'}
+                <Icon name="check" size={17} />
+                <span>
+                  {uploadingFile
+                    ? 'Subiendo archivo…'
+                    : isPending
+                    ? 'Procesando…'
+                    : 'Enviar a verificación'}
+                </span>
               </button>
             </div>
           </div>
-        </div>
+        </Dialog>
       )}
 
       {/* Modal para solicitar observación, rechazo o anulación */}
       {promptAction && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(0,0,0,0.5)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 1100,
-            padding: 16,
-          }}
-        >
-          <div
-            style={{
-              background: 'var(--card-bg, #fff)',
-              borderRadius: 12,
-              padding: 24,
-              maxWidth: 500,
-              width: '100%',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 14,
-            }}
-          >
-            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>
-              {promptAction.title}
-            </h3>
+        <Dialog title={promptAction.title} onClose={() => setPromptAction(null)}>
+          <div className="editor-form">
+            <div className="form-grid">
+              <p className="form-help full" style={{ margin: 0 }}>
+                Indica de forma clara y detallada el motivo de la acción (mínimo 10 caracteres). Quedará registrado en la auditoría inmutable.
+              </p>
 
-            <p style={{ margin: 0, fontSize: 13, color: 'var(--text-muted)' }}>
-              Indica de forma clara y detallada el motivo de la acción (mínimo 10 caracteres). Quedará registrado en la auditoría inmutable.
-            </p>
+              <label className="full">
+                <span>
+                  Motivo detallado <span className="required">*</span>
+                </span>
+                <textarea
+                  rows={4}
+                  placeholder="Escribe el motivo aquí (mínimo 10 caracteres)…"
+                  value={promptReason}
+                  onChange={e => setPromptReason(e.target.value)}
+                />
+              </label>
+            </div>
 
-            <textarea
-              rows={4}
-              placeholder="Escribe el motivo aquí..."
-              value={promptReason}
-              onChange={e => setPromptReason(e.target.value)}
-              style={{
-                width: '100%',
-                padding: '8px 12px',
-                borderRadius: 6,
-                border: '1px solid var(--border)',
-                fontSize: 13,
-                background: 'transparent',
-                color: 'inherit',
-              }}
-            />
-
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <div className="dialog-footer">
               <button
                 type="button"
+                className="button secondary"
                 onClick={() => setPromptAction(null)}
-                style={{
-                  padding: '7px 12px',
-                  borderRadius: 6,
-                  border: '1px solid var(--border)',
-                  background: 'transparent',
-                  fontSize: 12,
-                  cursor: 'pointer',
-                }}
               >
                 Cancelar
               </button>
 
               <button
                 type="button"
+                className={
+                  'button ' +
+                  (promptAction.type === 'cancel' || promptAction.type === 'reject'
+                    ? 'danger'
+                    : 'primary')
+                }
                 disabled={isPending || promptReason.trim().length < 10}
                 onClick={handleExecutePrompt}
-                style={{
-                  padding: '7px 14px',
-                  borderRadius: 6,
-                  border: 'none',
-                  background: promptAction.type === 'cancel' || promptAction.type === 'reject' ? '#dc2626' : '#c2410c',
-                  color: '#fff',
-                  fontSize: 12,
-                  fontWeight: 600,
-                  cursor: isPending || promptReason.trim().length < 10 ? 'not-allowed' : 'pointer',
-                }}
               >
-                Confirmar
+                Confirmar decisión
               </button>
             </div>
           </div>
-        </div>
+        </Dialog>
       )}
     </div>
   );

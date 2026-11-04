@@ -1,10 +1,11 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { signOut } from '@/features/auth/application/actions';
 import { Icon } from '@/components/shared/icon';
 import { AppearanceSettings } from '@/features/appearance/appearance-settings';
+import { NotificationsCenter } from '@/features/workspace/components/notifications-center';
 import { useWorkspaceSelection } from '@/features/workspace/components/selection-provider';
 import { canOpenModule } from '@/features/workspace/domain/module-access';
 import type { Grant, Row } from '@/features/workspace/domain/types';
@@ -12,6 +13,8 @@ import type { Grant, Row } from '@/features/workspace/domain/types';
 interface AppShellProps {
   children: React.ReactNode;
   connected: boolean;
+  userName?: string;
+  notifications?: Row[];
   grants?: Grant[];
   platformAdmin?: boolean;
   organizations?: Row[];
@@ -19,9 +22,33 @@ interface AppShellProps {
   alertCount?: number;
 }
 
+const ROUTE_TITLES: Record<string, string> = {
+  '/': 'Inicio',
+  '/resumen': 'Inicio',
+  '/pendientes': 'Mis pendientes',
+  '/tareas': 'Tareas',
+  '/proyectos': 'Proyectos',
+  '/cronograma': 'Cronograma',
+  '/alertas': 'Alertas',
+  '/reportes': 'Reportes',
+  '/materiales': 'Inventario y kardex',
+  '/materiales/compras': 'Compras',
+  '/solicitudes': 'Solicitudes y salidas',
+  '/aprobaciones': 'Aprobaciones',
+  '/materiales/devoluciones': 'Devoluciones',
+  '/materiales/ajustes': 'Ajustes y traslados',
+  '/documentos': 'Documentos',
+  '/diagramas': 'Diagramas',
+  '/administracion': 'Administración',
+  '/perfil': 'Mi perfil',
+  '/sistema': 'Administrar Nexo',
+};
+
 export function AppShell({
   children,
   connected,
+  userName = 'Usuario',
+  notifications = [],
   grants = [],
   platformAdmin = false,
   organizations = [],
@@ -29,9 +56,11 @@ export function AppShell({
   alertCount = 0,
 }: AppShellProps) {
   const [open, setOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const profileRef = useRef<HTMLDivElement | null>(null);
   const path = usePathname();
   const params = useSearchParams();
-  const { organizationId } = useWorkspaceSelection();
+  const { organizationId, setOrganizationId } = useWorkspaceSelection();
 
   const preview = path === '/vista-previa';
   const currentPath = preview ? '/' + (params.get('modulo') ?? '') : path;
@@ -50,6 +79,28 @@ export function AppShell({
           g.codes.some(c => c.startsWith('material.'))
       ));
 
+  useEffect(() => {
+    setProfileOpen(false);
+  }, [path, currentQuery]);
+
+  useEffect(() => {
+    if (!profileOpen) return;
+    function handleOutside(e: MouseEvent) {
+      if (profileRef.current && !profileRef.current.contains(e.target as Node)) {
+        setProfileOpen(false);
+      }
+    }
+    function handleKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') setProfileOpen(false);
+    }
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [profileOpen]);
+
   const href = (targetPath: string) => {
     if (!preview) return targetPath;
     const clean = targetPath.replace(/^\//, '');
@@ -59,13 +110,23 @@ export function AppShell({
   };
 
   const isActive = (targetPath: string) => {
-    if (targetPath === '/') return currentPath === '/';
+    if (targetPath === '/') return currentPath === '/' || currentPath === '/resumen';
     if (targetPath.includes('?')) {
       const [base, query] = targetPath.split('?');
       return currentPath === base && currentQuery.includes(query);
     }
+    if (targetPath === '/tareas') {
+      return currentPath === '/tareas' && !currentQuery.includes('vista=mias');
+    }
     return currentPath.startsWith(targetPath);
   };
+
+  const currentSectionTitle =
+    currentPath === '/tareas' && currentQuery.includes('vista=mias')
+      ? 'Mis tareas'
+      : ROUTE_TITLES[currentPath] ?? 'Espacio de trabajo';
+
+  const initials = (userName || 'US').trim().slice(0, 2).toUpperCase();
 
   return (
     <div className="shell">
@@ -88,9 +149,9 @@ export function AppShell({
               Nexo<span className="brand-dot">.</span>
             </span>
           </Link>
-          <div className="workspace-label">
+          <div className="workspace-label" title={currentOrg?.name ? String(currentOrg.name) : 'Espacio de trabajo'}>
             <Icon name="projects" size={15} />
-            {currentOrg?.name ? String(currentOrg.name) : 'Espacio de trabajo'}
+            <span>{currentOrg?.name ? String(currentOrg.name) : 'Espacio de trabajo'}</span>
           </div>
         </div>
 
@@ -105,35 +166,21 @@ export function AppShell({
               href={href('/')}
               onClick={() => setOpen(false)}
             >
-              <Icon name="home" size={18} />
+              <Icon name="home" size={17} />
               <span>Inicio</span>
             </Link>
 
             <Link
-              className={isActive('/pendientes') ? 'active' : ''}
+              className={'nav-item-with-badge ' + (isActive('/pendientes') ? 'active' : '')}
               aria-current={isActive('/pendientes') ? 'page' : undefined}
               href={href('/pendientes')}
               onClick={() => setOpen(false)}
-              style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}
             >
-              <span style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <Icon name="approvals" size={18} />
+              <span className="nav-item-label">
+                <Icon name="approvals" size={17} />
                 <span>Mis pendientes</span>
               </span>
-              {pendingCount > 0 && (
-                <span
-                  style={{
-                    background: 'var(--accent)',
-                    color: '#fff',
-                    borderRadius: 10,
-                    padding: '1px 7px',
-                    fontSize: 11,
-                    fontWeight: 700,
-                  }}
-                >
-                  {pendingCount}
-                </span>
-              )}
+              {pendingCount > 0 && <span className="nav-badge nav-badge-accent">{pendingCount}</span>}
             </Link>
 
             <Link
@@ -142,7 +189,7 @@ export function AppShell({
               href={href('/tareas?vista=mias')}
               onClick={() => setOpen(false)}
             >
-              <Icon name="tasks" size={18} />
+              <Icon name="tasks" size={17} />
               <span>Mis tareas</span>
             </Link>
           </div>
@@ -157,8 +204,18 @@ export function AppShell({
               href={href('/proyectos')}
               onClick={() => setOpen(false)}
             >
-              <Icon name="projects" size={18} />
+              <Icon name="projects" size={17} />
               <span>Proyectos</span>
+            </Link>
+
+            <Link
+              className={isActive('/tareas') ? 'active' : ''}
+              aria-current={isActive('/tareas') ? 'page' : undefined}
+              href={href('/tareas')}
+              onClick={() => setOpen(false)}
+            >
+              <Icon name="list" size={17} />
+              <span>Tablero de tareas</span>
             </Link>
 
             <Link
@@ -167,35 +224,21 @@ export function AppShell({
               href={href('/cronograma')}
               onClick={() => setOpen(false)}
             >
-              <Icon name="calendar" size={18} />
+              <Icon name="calendar" size={17} />
               <span>Cronograma</span>
             </Link>
 
             <Link
-              className={isActive('/alertas') ? 'active' : ''}
+              className={'nav-item-with-badge ' + (isActive('/alertas') ? 'active' : '')}
               aria-current={isActive('/alertas') ? 'page' : undefined}
               href={href('/alertas')}
               onClick={() => setOpen(false)}
-              style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}
             >
-              <span style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <Icon name="bell" size={18} />
+              <span className="nav-item-label">
+                <Icon name="bell" size={17} />
                 <span>Alertas</span>
               </span>
-              {alertCount > 0 && (
-                <span
-                  style={{
-                    background: '#e28a1c',
-                    color: '#fff',
-                    borderRadius: 10,
-                    padding: '1px 7px',
-                    fontSize: 11,
-                    fontWeight: 700,
-                  }}
-                >
-                  {alertCount}
-                </span>
-              )}
+              {alertCount > 0 && <span className="nav-badge nav-badge-warning">{alertCount}</span>}
             </Link>
 
             {(preview || platformAdmin || canOpenModule(grants, 'reportes', organizationId)) && (
@@ -205,13 +248,13 @@ export function AppShell({
                 href={href('/reportes')}
                 onClick={() => setOpen(false)}
               >
-                <Icon name="reports" size={18} />
+                <Icon name="reports" size={17} />
                 <span>Reportes</span>
               </Link>
             )}
           </div>
 
-          {/* GRUPO 3: MATERIALES (Condicionado a materials_enabled y permisos) */}
+          {/* GRUPO 3: MATERIALES */}
           {userCanSeeMaterials && (
             <div className="sidebar-nav-group">
               <span className="nav-caption">MATERIALES</span>
@@ -222,7 +265,7 @@ export function AppShell({
                 href={href('/materiales')}
                 onClick={() => setOpen(false)}
               >
-                <Icon name="materials" size={18} />
+                <Icon name="materials" size={17} />
                 <span>Inventario y kardex</span>
               </Link>
 
@@ -232,7 +275,7 @@ export function AppShell({
                 href={href('/materiales/compras')}
                 onClick={() => setOpen(false)}
               >
-                <Icon name="download" size={18} />
+                <Icon name="download" size={17} />
                 <span>Compras</span>
               </Link>
 
@@ -242,7 +285,7 @@ export function AppShell({
                 href={href('/solicitudes')}
                 onClick={() => setOpen(false)}
               >
-                <Icon name="requests" size={18} />
+                <Icon name="requests" size={17} />
                 <span>Solicitudes y salidas</span>
               </Link>
 
@@ -252,7 +295,7 @@ export function AppShell({
                 href={href('/materiales/devoluciones')}
                 onClick={() => setOpen(false)}
               >
-                <Icon name="arrow" size={18} />
+                <Icon name="arrow" size={17} />
                 <span>Devoluciones</span>
               </Link>
 
@@ -262,7 +305,7 @@ export function AppShell({
                 href={href('/materiales/ajustes')}
                 onClick={() => setOpen(false)}
               >
-                <Icon name="grid" size={18} />
+                <Icon name="grid" size={17} />
                 <span>Ajustes y traslados</span>
               </Link>
             </div>
@@ -279,7 +322,7 @@ export function AppShell({
                 href={href('/documentos')}
                 onClick={() => setOpen(false)}
               >
-                <Icon name="documents" size={18} />
+                <Icon name="documents" size={17} />
                 <span>Documentos</span>
               </Link>
             )}
@@ -291,7 +334,7 @@ export function AppShell({
                 href={href('/diagramas')}
                 onClick={() => setOpen(false)}
               >
-                <Icon name="diagrams" size={18} />
+                <Icon name="diagrams" size={17} />
                 <span>Diagramas</span>
               </Link>
             )}
@@ -303,7 +346,7 @@ export function AppShell({
                 href={href('/administracion')}
                 onClick={() => setOpen(false)}
               >
-                <Icon name="administration" size={18} />
+                <Icon name="administration" size={17} />
                 <span>Administración</span>
               </Link>
             )}
@@ -315,7 +358,7 @@ export function AppShell({
                 aria-current={path === '/sistema' ? 'page' : undefined}
                 onClick={() => setOpen(false)}
               >
-                <Icon name="administration" size={18} />
+                <Icon name="administration" size={17} />
                 <span>Administrar Nexo</span>
               </Link>
             )}
@@ -323,31 +366,6 @@ export function AppShell({
         </nav>
 
         <div className="sidebar-bottom">
-          <span className="nav-caption">Mi cuenta</span>
-
-          {connected && (
-            <Link
-              className={'sidebar-account-link ' + (path === '/perfil' ? 'active' : '')}
-              aria-current={path === '/perfil' ? 'page' : undefined}
-              href="/perfil"
-              onClick={() => setOpen(false)}
-            >
-              <Icon name="administration" size={18} />
-              <span>Mi perfil</span>
-            </Link>
-          )}
-
-          <AppearanceSettings />
-
-          {connected && (
-            <form action={signOut}>
-              <button className="logout-button">
-                <Icon name="logout" size={18} />
-                <span>Cerrar sesión</span>
-              </button>
-            </form>
-          )}
-
           <div className={'sidebar-connection ' + (connected ? 'connected' : 'preview')}>
             <span className="sidebar-connection-dot" />
             <div>
@@ -360,7 +378,120 @@ export function AppShell({
         </div>
       </aside>
 
-      <main className="main-content">{children}</main>
+      <main className="main-content">
+        <header className="topbar">
+          <div className="breadcrumbs">
+            <span>Espacio de trabajo</span>
+            <span>/</span>
+            <strong>{currentSectionTitle}</strong>
+          </div>
+
+          <div className="topbar-actions">
+            <div className="topbar-org-pill">
+              <Icon name="projects" size={14} />
+              <select
+                aria-label="Organización"
+                value={organizationId}
+                onChange={e => setOrganizationId(e.target.value)}
+              >
+                {organizations.length ? (
+                  organizations.map(o => (
+                    <option key={String(o.id)} value={String(o.id)}>
+                      {String(o.name)}
+                    </option>
+                  ))
+                ) : (
+                  <option value="">Sin organización</option>
+                )}
+              </select>
+            </div>
+
+            <AppearanceSettings compact />
+            <NotificationsCenter initial={notifications} connected={connected} />
+
+            {/* Menú desplegable de Mi Cuenta y Perfil */}
+            <div className="profile-menu-anchor" ref={profileRef}>
+              <button
+                type="button"
+                className={'profile-menu-trigger ' + (profileOpen ? 'is-open' : '')}
+                aria-label="Abrir menú de mi cuenta"
+                aria-expanded={profileOpen}
+                onClick={() => setProfileOpen(prev => !prev)}
+              >
+                <span className="avatar">{initials}</span>
+                <span className="profile-trigger-info">
+                  <strong>{userName}</strong>
+                  <small>{currentOrg?.name ? String(currentOrg.name) : 'Mi cuenta'}</small>
+                </span>
+                <Icon name="chevron" size={14} />
+              </button>
+
+              {profileOpen && (
+                <div className="profile-menu-popover" role="menu" aria-label="Mi cuenta">
+                  <div className="profile-popover-header">
+                    <span className="avatar profile-popover-avatar">{initials}</span>
+                    <div className="profile-popover-meta">
+                      <strong>{userName}</strong>
+                      <small>{currentOrg?.name ? String(currentOrg.name) : 'Espacio de trabajo'}</small>
+                      <span className={'profile-status-pill ' + (connected ? 'is-connected' : 'is-preview')}>
+                        <span className="profile-status-dot" />
+                        {connected ? 'Conectado a Supabase' : 'Vista de prueba'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="profile-popover-section">
+                    <span className="profile-popover-caption">MI CUENTA</span>
+
+                    {connected ? (
+                      <Link
+                        href="/perfil"
+                        className={'profile-popover-item ' + (path === '/perfil' ? 'active' : '')}
+                        onClick={() => setProfileOpen(false)}
+                      >
+                        <Icon name="user" size={17} />
+                        <div>
+                          <span>Mi perfil</span>
+                          <small>Datos personales e identidad</small>
+                        </div>
+                      </Link>
+                    ) : (
+                      <Link
+                        href="/iniciar-sesion"
+                        className="profile-popover-item"
+                        onClick={() => setProfileOpen(false)}
+                      >
+                        <Icon name="user" size={17} />
+                        <div>
+                          <span>Iniciar sesión</span>
+                          <small>Accede a tu cuenta de Nexo</small>
+                        </div>
+                      </Link>
+                    )}
+
+                    <div className="profile-popover-appearance">
+                      <AppearanceSettings />
+                    </div>
+                  </div>
+
+                  {connected && (
+                    <div className="profile-popover-footer">
+                      <form action={signOut}>
+                        <button type="submit" className="profile-logout-button">
+                          <Icon name="logout" size={17} />
+                          <span>Cerrar sesión</span>
+                        </button>
+                      </form>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </header>
+
+        {children}
+      </main>
     </div>
   );
 }
