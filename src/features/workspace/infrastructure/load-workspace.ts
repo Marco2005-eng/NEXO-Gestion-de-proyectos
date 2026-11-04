@@ -11,7 +11,7 @@ async function fetchWorkspace(): Promise<WorkspaceData> {
   const queries = {
     organizations: ['organizations', 'id,name,currency_code,materials_enabled'],
     projects: ['projects', 'id,organization_id,area_id,code,name,description,status_code,priority_code,planned_start_date,planned_end_date,budget,created_by'],
-    tasks: ['tasks', 'id,project_id,area_id,title,description,status_code,priority_code,progress,planned_start_at,due_at,completed_at,created_by,acceptance_criteria,evidence_required'],
+    tasks: ['tasks', 'id,project_id,area_id,title,description,status_code,priority_code,progress,planned_start_at,due_at,completed_at,created_by,acceptance_criteria,evidence_required,weight,responsible_id,start_date,due_date,requires_evidence'],
     taskSubmissions: ['task_submissions', '*'],
     taskEvidence: ['task_evidence', '*'],
     materials: ['materials', 'id,organization_id,sku,name,unit_of_measure,material_kind,minimum_stock,standard_cost'],

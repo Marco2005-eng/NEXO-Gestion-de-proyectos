@@ -90,3 +90,37 @@ Este documento registra las decisiones de diseño tomadas durante la ejecución 
   * En `project_budget_requests` el solicitante es `requested_by uuid` (referencia a `profiles(id)`).
   * La biblioteca de documentos versionados utiliza la tabla `document_library` creada en la migración 17.
 - **Rutas placeholder sin 404**: Se implementaron páginas provisionales para `/cronograma`, `/alertas`, `/materiales/compras`, `/materiales/devoluciones` y `/materiales/ajustes` para garantizar una navegación fluida e impedir errores 404 mientras se abordan sus respectivas fases programadas.
+
+
+---
+
+## Fase 2 — Tareas, Avance Ponderado y Cronograma
+
+### Estado: COMPLETADO ✔
+
+### Qué se hizo:
+1. **Campos estándar en `tasks` (`supabase/25_tareas_avance_y_cronograma.sql`)**:
+   - `weight numeric(10,2) not null default 1 check (weight > 0)`: factor de ponderación del avance.
+   - `responsible_id uuid references public.organization_members(id)`: responsable principal único, sincronizado con `task_assignees`.
+   - `start_date date` y `due_date date`: fechas de calendario con trigger bidireccional `private.sync_task_fields()` hacia `planned_start_at` y `due_at`.
+   - `requires_evidence boolean not null default true`: exigencia de archivos de sustento.
+2. **Cumplimiento estricto de Regla P2 y Restricciones Kanban**:
+   - Trigger `guard_task_review`: impide tajantemente pasar a `in_progress` si la tarea carece de responsable o de fechas de inicio y fin (`due_date >= start_date`).
+   - Bloqueo a `completed`: rechazo en base de datos si se intenta pasar sin una entrega aprobada al 100% por el supervisor.
+   - Inmutabilidad del progreso: `task.progress` solo puede ser modificado dentro de la RPC de aprobación tras verificar evidencias; cualquier `UPDATE` directo es rechazado.
+   - SoD: el supervisor no puede aprobar ni revisar su propia entrega de tarea.
+3. **Cálculo Único de Avance Ponderado en PostgreSQL**:
+   - Función `public.project_weighted_progress(p_project_id uuid)` y vista `public.project_progress_summary`.
+   - Aplica: `project_progress = Σ(weight × progress) / Σ(weight)` sobre tareas no canceladas (`status_code <> 'cancelled'`).
+   - Si se cancela una tarea, queda excluida del denominador para no castigar el porcentaje del proyecto.
+4. **Vista de Cronograma Gantt (`/cronograma`)**:
+   - Componente `GanttChart` implementado con CSS puro y sin dependencias externas pesadas.
+   - Visualización de barras proporcionales en escala temporal con relleno de avance.
+   - Indicador vertical de fecha actual ("Hoy").
+   - Codificación visual de riesgos: verde (completada), rojo (vencida), ámbar (por vencer en ≤ 3 días), azul (en progreso normal).
+   - Agrupación por Proyecto o por Responsable, filtros por estado y buscador en vivo.
+   - Alternancia integrada con el calendario mensual (`TaskCalendar`).
+5. **Vista "Mis Tareas" (`/tareas?vista=mias`)**:
+   - Parámetro de consulta `vista=mias` predetermina el alcance a las tareas del colaborador activo.
+6. **Pruebas Automatizadas**:
+   - Nueva suite `tests/task-progress.test.ts` con 6 aserciones críticas: regla P2, bloqueo a completed, bloqueo de update directo de progreso, cálculo ponderado exacto, exclusión de canceladas y SoD de revisión.
