@@ -14,6 +14,7 @@ interface AppShellProps {
   children: React.ReactNode;
   connected: boolean;
   userName?: string;
+  userEmail?: string;
   notifications?: Row[];
   grants?: Grant[];
   platformAdmin?: boolean;
@@ -44,10 +45,26 @@ const ROUTE_TITLES: Record<string, string> = {
   '/sistema': 'Administrar Nexo',
 };
 
+function computeInitials(name: string, email?: string): string {
+  const clean = (name || '').trim();
+  const parts = clean.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return (parts[0][0] + parts[1][0]).toUpperCase();
+  }
+  if (clean.length >= 2) {
+    return clean.slice(0, 2).toUpperCase();
+  }
+  if (email && email.length >= 2) {
+    return email.slice(0, 2).toUpperCase();
+  }
+  return 'US';
+}
+
 export function AppShell({
   children,
   connected,
   userName = 'Usuario',
+  userEmail = '',
   notifications = [],
   grants = [],
   platformAdmin = false,
@@ -126,7 +143,8 @@ export function AppShell({
       ? 'Mis tareas'
       : ROUTE_TITLES[currentPath] ?? 'Espacio de trabajo';
 
-  const initials = (userName || 'US').trim().slice(0, 2).toUpperCase();
+  const initials = computeInitials(userName, userEmail);
+  const subtitleText = userEmail || (currentOrg?.name ? String(currentOrg.name) : 'Mi cuenta');
 
   return (
     <div className="shell">
@@ -139,7 +157,13 @@ export function AppShell({
         <Icon name="menu" />
       </button>
 
-      {open && <button className="sidebar-shade" aria-label="Cerrar menú" onClick={() => setOpen(false)} />}
+      {open && (
+        <button
+          className="sidebar-shade"
+          aria-label="Cerrar menú"
+          onClick={() => setOpen(false)}
+        />
+      )}
 
       <aside className={'sidebar sidebar-organized ' + (open ? 'is-open' : '')}>
         <div className="sidebar-header">
@@ -149,7 +173,10 @@ export function AppShell({
               Nexo<span className="brand-dot">.</span>
             </span>
           </Link>
-          <div className="workspace-label" title={currentOrg?.name ? String(currentOrg.name) : 'Espacio de trabajo'}>
+          <div
+            className="workspace-label"
+            title={currentOrg?.name ? String(currentOrg.name) : 'Espacio de trabajo'}
+          >
             <Icon name="projects" size={15} />
             <span>{currentOrg?.name ? String(currentOrg.name) : 'Espacio de trabajo'}</span>
           </div>
@@ -180,7 +207,9 @@ export function AppShell({
                 <Icon name="approvals" size={17} />
                 <span>Mis pendientes</span>
               </span>
-              {pendingCount > 0 && <span className="nav-badge nav-badge-accent">{pendingCount}</span>}
+              {pendingCount > 0 && (
+                <span className="nav-badge nav-badge-accent">{pendingCount}</span>
+              )}
             </Link>
 
             <Link
@@ -339,7 +368,9 @@ export function AppShell({
               </Link>
             )}
 
-            {(preview || platformAdmin || canOpenModule(grants, 'administracion', organizationId)) && (
+            {(preview ||
+              platformAdmin ||
+              canOpenModule(grants, 'administracion', organizationId)) && (
               <Link
                 className={isActive('/administracion') ? 'active' : ''}
                 aria-current={isActive('/administracion') ? 'page' : undefined}
@@ -409,7 +440,7 @@ export function AppShell({
             <AppearanceSettings compact />
             <NotificationsCenter initial={notifications} connected={connected} />
 
-            {/* Menú desplegable de Mi Cuenta y Perfil */}
+            {/* Menú desplegable de Mi Cuenta y Perfil estilo Facebook */}
             <div className="profile-menu-anchor" ref={profileRef}>
               <button
                 type="button"
@@ -418,53 +449,59 @@ export function AppShell({
                 aria-expanded={profileOpen}
                 onClick={() => setProfileOpen(prev => !prev)}
               >
-                <span className="avatar">{initials}</span>
+                <span className="fb-avatar-badge-wrap">
+                  <span className="avatar">{initials}</span>
+                  <span className="fb-avatar-chevron">
+                    <Icon name="chevron" size={10} />
+                  </span>
+                </span>
                 <span className="profile-trigger-info">
                   <strong>{userName}</strong>
-                  <small>{currentOrg?.name ? String(currentOrg.name) : 'Mi cuenta'}</small>
+                  <small>{subtitleText}</small>
                 </span>
-                <Icon name="chevron" size={14} />
               </button>
 
               {profileOpen && (
-                <div className="profile-menu-popover" role="menu" aria-label="Mi cuenta">
-                  <div className="profile-popover-header">
-                    <span className="avatar profile-popover-avatar">{initials}</span>
-                    <div className="profile-popover-meta">
-                      <strong>{userName}</strong>
-                      <small>{currentOrg?.name ? String(currentOrg.name) : 'Espacio de trabajo'}</small>
-                      <span className={'profile-status-pill ' + (connected ? 'is-connected' : 'is-preview')}>
-                        <span className="profile-status-dot" />
-                        {connected ? 'Conectado a Supabase' : 'Vista de prueba'}
-                      </span>
-                    </div>
+                <div className="profile-menu-popover fb-profile-popover" role="menu" aria-label="Mi cuenta">
+                  {/* Tarjeta flotante de perfil estilo Facebook */}
+                  <div className="fb-profile-card">
+                    <Link
+                      href={connected ? '/perfil' : '/iniciar-sesion'}
+                      className="fb-profile-card-main"
+                      onClick={() => setProfileOpen(false)}
+                    >
+                      <span className="avatar profile-popover-avatar">{initials}</span>
+                      <div className="profile-popover-meta">
+                        <strong>{userName}</strong>
+                        {userEmail && <small>{userEmail}</small>}
+                        <span className="fb-profile-card-org">
+                          {currentOrg?.name ? String(currentOrg.name) : 'Espacio de trabajo'}
+                        </span>
+                      </div>
+                    </Link>
+                    <div className="fb-profile-card-divider" />
+                    <Link
+                      href={connected ? '/perfil' : '/iniciar-sesion'}
+                      className="fb-profile-card-action"
+                      onClick={() => setProfileOpen(false)}
+                    >
+                      {connected ? 'Editar datos personales y nombre' : 'Iniciar sesión en Nexo'}
+                    </Link>
                   </div>
 
                   <div className="profile-popover-section">
-                    <span className="profile-popover-caption">MI CUENTA</span>
-
-                    {connected ? (
+                    {connected && (
                       <Link
                         href="/perfil"
                         className={'profile-popover-item ' + (path === '/perfil' ? 'active' : '')}
                         onClick={() => setProfileOpen(false)}
                       >
-                        <Icon name="user" size={17} />
+                        <span className="fb-menu-icon-circle">
+                          <Icon name="user" size={17} />
+                        </span>
                         <div>
                           <span>Mi perfil</span>
-                          <small>Datos personales e identidad</small>
-                        </div>
-                      </Link>
-                    ) : (
-                      <Link
-                        href="/iniciar-sesion"
-                        className="profile-popover-item"
-                        onClick={() => setProfileOpen(false)}
-                      >
-                        <Icon name="user" size={17} />
-                        <div>
-                          <span>Iniciar sesión</span>
-                          <small>Accede a tu cuenta de Nexo</small>
+                          <small>Nombres, apellidos y documento</small>
                         </div>
                       </Link>
                     )}
@@ -478,7 +515,9 @@ export function AppShell({
                     <div className="profile-popover-footer">
                       <form action={signOut}>
                         <button type="submit" className="profile-logout-button">
-                          <Icon name="logout" size={17} />
+                          <span className="fb-menu-icon-circle fb-logout-icon">
+                            <Icon name="logout" size={17} />
+                          </span>
                           <span>Cerrar sesión</span>
                         </button>
                       </form>

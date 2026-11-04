@@ -22,6 +22,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       <AppShell
         connected={connected}
         userName={data?.userName ?? 'Usuario'}
+        userEmail={data?.userEmail ?? ''}
         notifications={data?.notifications ?? []}
         grants={grants}
         platformAdmin={data?.platformAdmin}

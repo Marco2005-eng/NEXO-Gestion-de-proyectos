@@ -13,7 +13,7 @@ export type PendingAction = {
   link: string;
 };
 export type WorkspaceData = {
-  connected: boolean; userId: string; userName: string; grants: Grant[];
+  connected: boolean; userId: string; userName: string; userEmail?: string; grants: Grant[];
   organizations: Row[]; projects: Row[]; tasks: Row[]; materials: Row[];
   inventory: Row[]; requests: Row[]; requestItems: Row[]; history: Row[];
   deliveries: Row[]; deliveryItems: Row[]; returns: Row[]; returnItems: Row[];
