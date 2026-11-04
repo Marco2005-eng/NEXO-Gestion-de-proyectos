@@ -38,11 +38,14 @@ async function fetchWorkspace(): Promise<WorkspaceData> {
     summaries: ['project_progress_summary', '*'],
     roles: ['roles', 'id,organization_id,code,name,description,is_system,is_active'],
     notifications: ['notifications', '*'],
+    materialPurchases: ['material_purchases', '*'],
+    materialPurchaseItems: ['material_purchase_items', '*'],
   } as const;
   const result = { ...empty, connected: true, platformAdmin:!!platform.data, userId: user.id, userName: user.email?.split('@')[0] ?? 'Usuario' };
   await Promise.all(Object.entries(queries).map(async ([key, [table, columns]]) => {
     let query = client.from(table).select(columns).limit(500);
     if (table==='notifications') query=query.order('created_at',{ascending:false}).limit(100);
+    if (table==='material_purchases') query=query.order('created_at',{ascending:false}).limit(500);
     if (table==='material_deliveries') query=query.order('delivered_at',{ascending:false}).limit(500);
     if (table==='material_returns') query=query.order('returned_at',{ascending:false}).limit(500);
     if (table==='material_usage_reports') query=query.order('reported_at',{ascending:false}).limit(500);
@@ -53,6 +56,7 @@ async function fetchWorkspace(): Promise<WorkspaceData> {
     if(completeInventory&&!error){const all=[...(response.data??[])];let offset=all.length;while(offset>0&&offset%500===0){const page=await query.range(offset,offset+499);if(page.error){error=page.error;break;}all.push(...(page.data??[]));if(!page.data?.length||page.data.length<500)break;offset+=page.data.length;}data=all;}
     if(table==='tasks'&&error?.code==='42703'){const fallback=await client.from('tasks').select(columns.replace(',evidence_required','')).is('deleted_at',null).limit(500);data=fallback.data;error=fallback.error;}
     if(table==='organizations'&&error?.code==='42703'){const fallback=await client.from('organizations').select('id,name,currency_code').limit(500);data=fallback.data;error=fallback.error;}
+    if((table==='material_purchases'||table==='material_purchase_items')&&error?.code==='42P01'){data=[];error=null;}
     if (error) result.errors.push(key);
     else (result as unknown as Record<string, unknown>)[key] = data as unknown as Row[];
   }));

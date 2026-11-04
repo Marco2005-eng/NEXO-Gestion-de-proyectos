@@ -165,3 +165,55 @@ Este documento registra las decisiones de diseño tomadas durante la ejecución 
    - Cada tarjeta muestra severidad, tipo de alerta, proyecto, mensaje descriptivo, botón de enlace "Atender" y acción de "Silenciar 24 h".
 7. **Pruebas Automatizadas**:
    - `tests/alerts.test.ts`: verifica tareas vencidas y por vencer, umbrales de presupuesto al 85%, aislamiento de silenciados entre usuarios y desactivación de alertas de materiales cuando `materials_enabled = false`.
+
+
+---
+
+## Fase 4 — Compras con Comprobante (Entradas de Materiales)
+
+### Estado: COMPLETADO ✔
+
+### Qué se hizo:
+1. **Modelo de datos formal (`supabase/27_compras_con_comprobante.sql` y `supabase/migrations/20261104040000_material_purchases.sql`)**:
+   - `public.material_purchases`:
+     * Cabecera con validaciones tributarias: `voucher_type` (`factura`, `boleta`, `guia_remision`, `recibo`, `otro`), `voucher_series`, `voucher_number`, `issue_date` (no futura), `supplier_name`, `supplier_tax_id` (RUC 11 dígitos con regex `^[0-9]{11}$`).
+     * `subtotal`, `tax_amount`, `total` con regla de integridad `total = round(subtotal + tax_amount, 2)`.
+     * `status`: ciclo completo (`draft`, `pending_verification`, `approved`, `correction_requested`, `rejected`, `blocked_budget`, `cancelled`).
+     * Comprobante digital: `voucher_file_path`, `voucher_file_sha256`.
+     * Auditoría y trazabilidad: `created_by`, `submitted_at`, `verified_by`, `verified_at`, `cancelled_by`, `cancelled_at`, `rejection_reason`, `cancellation_reason`.
+     * `legacy_without_voucher`: flag para compras históricas migradas sin comprobante.
+   - `public.material_purchase_items`:
+     * Detalle con `purchase_id`, `material_id`, `quantity > 0`, `unit_cost > 0` y `line_total generated always as (round(quantity * unit_cost, 2)) stored`.
+   - **Índices anti-duplicados estrictos**:
+     * `uq_purchase_voucher`: unicidad sobre `(organization_id, supplier_tax_id, voucher_type, voucher_series, voucher_number)` para compras activas.
+     * `uq_purchase_file_hash`: unicidad sobre `(organization_id, voucher_file_sha256)` para impedir la reutilización del mismo archivo en múltiples compras activas.
+     * `uq_purchase_client_token`: anti doble clic e idempotencia en creación.
+   - **Bucket de almacenamiento privado `material-vouchers`**:
+     * Configurado con límite de 20 MB y políticas RLS para acceso autenticado de la organización.
+2. **Movimiento `purchase_reversal` y contabilidad de costos**:
+   - Inserción en `public.stock_movement_types`: `('purchase_reversal', 'Anulación de compra', -1, 0, true)`.
+   - Ajuste de constraint en `project_material_costs`: `check (quantity <> 0)` para permitir reversión simétrica con signo negativo.
+3. **Flujo de Negocio y RPCs PL/pgSQL transaccionales**:
+   - `public.nexo_save_purchase(p_payload jsonb)`: guarda en borrador o envía a verificación; si se envía, valida la presencia de comprobante y evalúa disponibilidad presupuestal (pasando a `blocked_budget` si excede el saldo).
+   - `public.nexo_submit_purchase(p_purchase_id uuid)`: envío posterior a verificación con validación de archivo y presupuesto.
+   - `public.nexo_verify_purchase(p_purchase_id uuid, p_decision text, p_reason text)`:
+     * **Separación estricta de funciones (SoD)**: rechaza tajantemente que el registrante apruebe o verifique su propia compra.
+     * Requerimiento de motivo de al menos 10 caracteres para `request_correction` y `reject`.
+     * Al aprobar: en una sola transacción atómica, actualiza precio unitario en almacén, crea movimientos de stock tipo `purchase` (aumentando `on_hand`) e invoca automáticamente la imputación presupuestal vía trigger `nexo_material_investment`.
+   - `public.nexo_cancel_purchase(p_purchase_id uuid, p_reason text)`:
+     * Bloquea la anulación si el stock actual quedaría en negativo (`on_hand < quantity`).
+     * Emite contra-movimientos `purchase_reversal` reduciendo `on_hand`.
+     * Registra reversión compensatoria en `project_material_costs`.
+     * Exige motivo de al menos 10 caracteres y registra evento en `audit_events`.
+4. **Integración con Mis Pendientes (`get_my_pending_actions`)**:
+   - Verificadores autorizados ven compras en `pending_verification` o `blocked_budget` (siempre que no sean los autores).
+   - El creador ve compras con `correction_requested` para subsanar y reenviar.
+5. **Carga en Workspace y UI Completa (`src/features/purchases/components/purchases-view.tsx`)**:
+   - Ruta activa `/materiales/compras`.
+   - Filtros por estado, proyecto y búsqueda de comprobante/RUC.
+   - Modal completo de registro con subida de archivo PDF/JPG/PNG y hash SHA-256 en cliente/servidor.
+   - Botón de descarga/visualización de comprobante mediante URLs firmadas temporales.
+   - Controles de aprobación, observación, rechazo y anulación integrados.
+6. **Pruebas Automatizadas**:
+   - Suite `tests/purchase-voucher.test.ts` con 10 pruebas exhaustivas cubriendo RUC inválido, rechazo sin comprobante, unicidad por serie/número y por hash de archivo, rechazo por SoD (auto-aprobación), observaciones con motivo >= 10 caracteres, visibilidad en pendientes, actualización exacta de kardex e inventario, bloqueo por presupuesto insuficiente (`blocked_budget`), anulación con contra-movimiento y auditoría inmutable.
+   - 34 pruebas pasando al 100%.

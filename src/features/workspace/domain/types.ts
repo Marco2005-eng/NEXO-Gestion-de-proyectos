@@ -26,6 +26,8 @@ export type WorkspaceData = {
   platformAdmin?: boolean; taskSubmissions?: Row[]; taskEvidence?: Row[]; taskReviewers?: Row[];
   pendingActions?: Row[];
   systemAlerts?: Row[];
+  materialPurchases?: Row[];
+  materialPurchaseItems?: Row[];
 };
 export function hasGrant(grants: Grant[], code: string, organizationId: string, projectId?: string | null, areaId?: string | null) {
   return grants.some(g => g.organizationId === organizationId && g.codes.includes(code) &&
