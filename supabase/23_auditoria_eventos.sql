@@ -117,7 +117,39 @@ begin
 end;
 $$;
 
-grant execute on function public.log_audit_event to authenticated, service_role;
+grant execute on function public.log_audit_event(uuid, text, uuid, text, text, text, text, jsonb) to authenticated, service_role;
+
+-- Sobrecarga exacta de 9 parámetros (sin defaults para no colisionar con la de 4..8 argumentos)
+create or replace function public.log_audit_event(
+  p_organization_id uuid,
+  p_actor_id uuid,
+  p_entity_type text,
+  p_entity_id uuid,
+  p_action text,
+  p_from_status text,
+  p_to_status text,
+  p_reason text,
+  p_metadata jsonb
+) returns uuid
+language plpgsql
+security definer
+set search_path = public, private, auth
+as $$
+begin
+  return public.log_audit_event(
+    p_organization_id,
+    p_entity_type,
+    p_entity_id,
+    p_action,
+    p_from_status,
+    p_to_status,
+    p_reason,
+    p_metadata
+  );
+end;
+$$;
+
+grant execute on function public.log_audit_event(uuid, uuid, text, uuid, text, text, text, text, jsonb) to authenticated, service_role;
 
 -- Procedimiento RPC para consultar el historial de auditoría de una entidad específica
 create or replace function public.nexo_entity_audit_events(

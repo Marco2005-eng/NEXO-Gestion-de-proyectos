@@ -406,7 +406,6 @@ begin
     -- Auditoría
     perform public.log_audit_event(
       v_project.organization_id,
-      auth.uid(),
       'task',
       v_task.id,
       'submit_review',
@@ -493,7 +492,6 @@ begin
     -- Auditoría obligatoria
     perform public.log_audit_event(
       v_project.organization_id,
-      auth.uid(),
       'task',
       v_task.id,
       case when p_payload->>'decision' = 'approved' then 'approve_review' else 'request_correction' end,
@@ -537,7 +535,6 @@ begin
 
     perform public.log_audit_event(
       v_project.organization_id,
-      auth.uid(),
       'task',
       v_task.id,
       'cancel',

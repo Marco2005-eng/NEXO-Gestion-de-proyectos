@@ -212,6 +212,61 @@ test('task-progress: P2 (responsable y fechas), bloqueo de update directo de pro
       /No puedes aprobar ni revisar tu propia tarea|No eres jefe o revisor autorizado/
     );
 
+    // 7. Flujo real de nexo_task_command('task.submit') y ('task.review') con log_audit_event
+    await db.exec('reset role');
+    await db.query("select set_config('request.jwt.claim.sub', '', false)");
+    await db.query(`
+      insert into project_members (project_id, member_id)
+      values ($1, $2), ($1, $3)
+      on conflict do nothing
+    `, [proj, workerMember, supMember]);
+    await db.query(`
+      insert into task_assignees (task_id, member_id, assignment_type, assigned_by)
+      values ($1, $2, 'responsible', $3), ($1, $4, 'reviewer', $3)
+    `, [task2, workerMember, pmUser, supMember]);
+
+    const evidencePath = `${workerUser}/${task2}/foto-avance.jpg`;
+    await db.query(`
+      insert into storage.objects (bucket_id, name, owner_id, metadata)
+      values ('task-evidence', $1, $2, '{"mimetype":"image/jpeg","size":1024}'::jsonb)
+    `, [evidencePath, workerUser]);
+
+    await asUser(workerUser);
+    const sub2Res = await db.query<{ nexo_task_command: string }>(`
+      select nexo_task_command('task.submit', jsonb_build_object(
+        'task_id', $1::text,
+        'requested_progress', 60,
+        'summary', 'Se completó el armado de estructura principal según plano.',
+        'files', jsonb_build_array(jsonb_build_object(
+          'path', $2::text,
+          'file_name', 'foto-avance.jpg',
+          'mime_type', 'image/jpeg',
+          'file_size', 1024
+        ))
+      ))
+    `, [task2, evidencePath]);
+    const sub2Id = sub2Res.rows[0].nexo_task_command;
+    assert.ok(sub2Id, 'task.submit debe devolver el ID de la entrega y registrar auditoría sin error');
+
+    await asUser(supUser);
+    await db.query(`
+      select nexo_task_command('task.review', jsonb_build_object(
+        'task_id', $1::text,
+        'submission_id', $2::text,
+        'decision', 'approved',
+        'confirmed_progress', 60,
+        'evidence_checked', 'true',
+        'comment', 'Evidencia verificada correctamente.'
+      ))
+    `, [task2, sub2Id]);
+
+    const task2After = (await db.query<{ progress: number; status_code: string }>(
+      'select progress, status_code from tasks where id = $1',
+      [task2]
+    )).rows[0];
+    assert.equal(Number(task2After.progress), 60);
+    assert.equal(task2After.status_code, 'in_progress');
+
   } finally {
     await db.close();
   }
