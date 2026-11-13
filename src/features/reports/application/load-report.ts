@@ -1,104 +1,150 @@
 'use server';
 import {requireUser} from '@/features/auth/application/session';
-import {loadWorkspace} from '@/features/workspace/infrastructure/load-workspace';
+import {loadShellContext} from '@/features/workspace/infrastructure/load-workspace';
 import {hasGrant, type Row} from '@/features/workspace/domain/types';
 
+async function fetchPagedTable(
+  buildQuery: () => ReturnType<ReturnType<Awaited<ReturnType<typeof requireUser>>['client']['from']>['select']>,
+  key: string
+): Promise<Row[]> {
+  const all: Row[] = [];
+  for (let offset = 0; ; offset += 500) {
+    const {data, error} = await buildQuery().range(offset, offset + 499);
+    if (error && key === 'investment') {
+      throw new Error('Ejecuta supabase/21_inversion_materiales_presupuesto.sql para habilitar el balance de inversión.');
+    }
+    if (error) {
+      if (key === 'audit_events' || key === 'balances' || key === 'purchases') {
+        break;
+      }
+      throw new Error('No se pudo cargar el reporte completo. Revisa tus permisos y vuelve a intentar.');
+    }
+    all.push(...((data ?? []) as unknown as Row[]));
+    if (!data || data.length < 500) break;
+  }
+  return all;
+}
+
 export async function loadReport(organizationId: string) {
-  const {client} = await requireUser();
-  const workspace = await loadWorkspace();
-  const projects = workspace.projects.filter(p =>
-    p.organization_id === organizationId &&
-    hasGrant(workspace.grants, 'report.view', organizationId, String(p.id), p.area_id as string | null)
+  const [{client}, workspace] = await Promise.all([requireUser(), loadShellContext()]);
+  const projects = workspace.projects.filter(
+    p =>
+      p.organization_id === organizationId &&
+      hasGrant(workspace.grants, 'report.view', organizationId, String(p.id), p.area_id as string | null)
   );
 
   const hasGlobalReportView = hasGrant(workspace.grants, 'report.view', organizationId);
-  if (!hasGlobalReportView && !workspace.grants.some(g => g.organizationId === organizationId && g.codes.includes('report.view'))) {
+  if (
+    !hasGlobalReportView &&
+    !workspace.grants.some(g => g.organizationId === organizationId && g.codes.includes('report.view'))
+  ) {
     throw new Error('No tienes permiso para consultar estos reportes.');
   }
 
-  const definitions = {
-    projects: 'projects',
-    investment: 'project_material_costs',
-    movements: 'stock_movements',
-    materials: 'materials',
-    inventory: 'inventory_availability',
-    requests: 'material_requests',
-    tasks: 'tasks',
-    items: 'material_request_items',
-    warehouses: 'warehouses',
-    purchases: 'material_purchases',
-    balances: 'material_request_item_balances',
-    audit_events: 'audit_events'
-  };
+  const allowedProjectIds = projects.map(p => String(p.id));
+  const allowedSet = new Set(allowedProjectIds);
 
-  const result: Record<string, Row[]> = {};
-  result.profiles = workspace.profiles;
-  result.members = workspace.members.filter(m => m.organization_id === organizationId);
+  const [
+    profilesRes,
+    membersRes,
+    projectsRows,
+    investmentRows,
+    movementsRows,
+    materialsRows,
+    inventoryRows,
+    requestsRows,
+    tasksRows,
+    warehousesRows,
+    purchasesRows,
+    balancesRows,
+    auditRows,
+  ] = await Promise.all([
+    client.from('profiles').select('id,display_name,first_name,last_name').limit(1000),
+    client
+      .from('organization_members')
+      .select('id,organization_id,user_id,status,job_title')
+      .eq('organization_id', organizationId)
+      .limit(1000),
+    fetchPagedTable(
+      () => client.from('projects').select('*').eq('organization_id', organizationId).is('deleted_at', null).order('id'),
+      'projects'
+    ),
+    fetchPagedTable(
+      () => client.from('project_material_costs').select('*').eq('organization_id', organizationId).order('id'),
+      'investment'
+    ),
+    fetchPagedTable(
+      () => client.from('stock_movements').select('*').eq('organization_id', organizationId).order('id'),
+      'movements'
+    ),
+    fetchPagedTable(
+      () => client.from('materials').select('*').eq('organization_id', organizationId).is('deleted_at', null).order('id'),
+      'materials'
+    ),
+    fetchPagedTable(
+      () => client.from('inventory_availability').select('*').eq('organization_id', organizationId).order('material_id').order('warehouse_id'),
+      'inventory'
+    ),
+    fetchPagedTable(
+      () => client.from('material_requests').select('*').eq('organization_id', organizationId).is('deleted_at', null).order('id'),
+      'requests'
+    ),
+    allowedProjectIds.length
+      ? fetchPagedTable(
+          () => client.from('tasks').select('*').in('project_id', allowedProjectIds).is('deleted_at', null).order('id'),
+          'tasks'
+        )
+      : Promise.resolve([] as Row[]),
+    fetchPagedTable(
+      () => client.from('warehouses').select('*').eq('organization_id', organizationId).order('id'),
+      'warehouses'
+    ),
+    fetchPagedTable(
+      () => client.from('material_purchases').select('*').eq('organization_id', organizationId).order('id'),
+      'purchases'
+    ),
+    allowedProjectIds.length
+      ? fetchPagedTable(
+          () => client.from('material_request_item_balances').select('*').in('project_id', allowedProjectIds).order('request_item_id'),
+          'balances'
+        )
+      : Promise.resolve([] as Row[]),
+    fetchPagedTable(
+      () => client.from('audit_events').select('*').eq('organization_id', organizationId).order('created_at', {ascending: false}),
+      'audit_events'
+    ),
+  ]);
 
-  for (const [key, table] of Object.entries(definitions)) {
-    const all: Row[] = [];
-    let offset = 0;
-    while (true) {
-      let query = client.from(table).select('*');
-      if (table === 'inventory_availability') {
-        query = query.order('material_id').order('warehouse_id');
-      } else if (table === 'material_request_item_balances') {
-        query = query.order('request_item_id');
-      } else if (table === 'audit_events') {
-        query = query.order('created_at', {ascending: false});
-      } else {
-        query = query.order('id');
-      }
+  const requestIds = requestsRows.map(r => String(r.id));
+  const itemsRows = requestIds.length
+    ? await fetchPagedTable(
+        () => client.from('material_request_items').select('*').in('request_id', requestIds).order('id'),
+        'items'
+      )
+    : [];
 
-      if (key === 'tasks') {
-        const ids = (result.projects ?? projects).map(p => p.id);
-        if (!ids.length) break;
-        query = query.in('project_id', ids);
-      } else if (key === 'items') {
-        const ids = (result.requests ?? []).map(r => r.id);
-        if (!ids.length) break;
-        query = query.in('request_id', ids);
-      } else if (key === 'balances') {
-        const ids = (result.projects ?? projects).map(p => p.id);
-        if (!ids.length) break;
-        query = query.in('project_id', ids);
-      } else {
-        query = query.eq('organization_id', organizationId);
-      }
+  const filterByProject = (rows: Row[]) =>
+    rows.filter(r => {
+      const pId = r.project_id ?? r.warehouse_project_id;
+      return pId ? allowedSet.has(String(pId)) : hasGlobalReportView;
+    });
 
-      if (['projects', 'tasks', 'materials', 'material_requests'].includes(table)) {
-        query = query.is('deleted_at', null);
-      }
-
-      const {data, error} = await query.range(offset, offset + 499);
-      if (error && key === 'investment') {
-        throw new Error('Ejecuta supabase/21_inversion_materiales_presupuesto.sql para habilitar el balance de inversión.');
-      }
-      if (error) {
-        // En caso de que audit_events u otra tabla no permita acceso por RLS restringido, continuamos con arreglo vacío
-        if (key === 'audit_events' || key === 'balances' || key === 'purchases') {
-          break;
-        }
-        throw new Error('No se pudo cargar el reporte completo. Revisa tus permisos y vuelve a intentar.');
-      }
-
-      all.push(...((data ?? []) as unknown as Row[]));
-      if (!data || data.length < 500) break;
-      offset += 500;
-    }
-
-    const allowed = new Set((result.projects ?? projects).map(p => p.id));
-    if (key === 'projects') {
-      result[key] = all.filter(p => hasGrant(workspace.grants, 'report.view', organizationId, String(p.id), p.area_id as string | null));
-    } else if (['investment', 'movements', 'requests', 'inventory', 'purchases', 'balances'].includes(key)) {
-      result[key] = all.filter(r => {
-        const pId = r.project_id ?? r.warehouse_project_id;
-        return pId ? allowed.has(pId) : hasGlobalReportView;
-      });
-    } else {
-      result[key] = all;
-    }
-  }
-
-  return result;
+  return {
+    profiles: (profilesRes.data ?? []) as Row[],
+    members: (membersRes.data ?? []) as Row[],
+    projects: projectsRows.filter(p =>
+      hasGrant(workspace.grants, 'report.view', organizationId, String(p.id), p.area_id as string | null)
+    ),
+    investment: filterByProject(investmentRows),
+    movements: filterByProject(movementsRows),
+    materials: materialsRows,
+    inventory: filterByProject(inventoryRows),
+    requests: filterByProject(requestsRows),
+    tasks: tasksRows,
+    items: itemsRows,
+    warehouses: warehousesRows,
+    purchases: filterByProject(purchasesRows),
+    balances: filterByProject(balancesRows),
+    audit_events: auditRows,
+  } satisfies Record<string, Row[]>;
 }

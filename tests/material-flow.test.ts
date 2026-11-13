@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+﻿import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
@@ -31,16 +31,16 @@ test('materiales: entrega parcial, recepción, consumo, devolución, cancelació
       'supabase/migrations/20261010040000_personal_profile.sql',
       'supabase/migrations/20261011000000_task_update_policy.sql',
       'supabase/migrations/20261011010000_platform_organizations.sql',
-      'supabase/20_permisos_jefes_proyectos.sql',
-      'supabase/20_permisos_jefes_proyectos.sql',
-      'supabase/15_materiales_excel_solicitudes.sql',
+      'supabase/migrations/20261011100000_project_creation_role_permissions.sql',
+      'supabase/migrations/20261011100000_project_creation_role_permissions.sql',
+      'supabase/migrations/20261011050000_material_import_requests.sql',
     ]) await db.exec(sql(file));
 
     const admin = '11111111-1111-4111-8111-111111111111';
     const lead = '22222222-2222-4222-8222-222222222222';
     await db.query('insert into auth.users(id,email) values($1,$2),($3,$4)', [admin, 'admin@example.test', lead, 'lead@example.test']);
     await db.query("select private.bootstrap_organization('Uno','uno',$1)", [admin]);
-    for (const file of ['supabase/21_inversion_materiales_presupuesto.sql', 'supabase/22_materiales_flujo_completo.sql', 'supabase/22_materiales_flujo_completo.sql']) {
+    for (const file of ['supabase/migrations/20261011110000_material_investment_budget.sql', 'supabase/migrations/20261012000000_material_flow_completion.sql', 'supabase/migrations/20261012000000_material_flow_completion.sql']) {
       await db.exec(sql(file));
     }
     const org = (await db.query<{ id: string }>("select id from organizations where slug='uno'")).rows[0].id;
@@ -179,3 +179,4 @@ test('materiales: entrega parcial, recepción, consumo, devolución, cancelació
     await db.close();
   }
 });
+

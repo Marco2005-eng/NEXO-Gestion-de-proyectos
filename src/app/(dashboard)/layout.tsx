@@ -1,7 +1,7 @@
 import { WorkspaceSelectionProvider } from '@/features/workspace/components/selection-provider';
 import { AppShell } from '@/components/layout/app-shell';
 import { getSupabaseConfig } from '@/lib/supabase/config';
-import { loadWorkspace } from '@/features/workspace/infrastructure/load-workspace';
+import { loadShellContext } from '@/features/workspace/infrastructure/load-workspace';
 import { requireUser } from '@/features/auth/application/session';
 
 export const dynamic = 'force-dynamic';
@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const connected = Boolean(getSupabaseConfig());
   if (connected) await requireUser();
-  const data = connected ? await loadWorkspace() : null;
+  const data = connected ? await loadShellContext() : null;
   const grants = data?.grants ?? [];
   const pendingCount = (data?.pendingActions ?? []).length;
   const alertCount = (data?.systemAlerts ?? []).length;

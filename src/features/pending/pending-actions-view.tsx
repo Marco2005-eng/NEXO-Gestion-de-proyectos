@@ -2,6 +2,7 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Icon } from '@/components/shared/icon';
+import { KpiFilterBar } from '@/components/shared/kpi-filter-bar';
 import { useWorkspaceSelection } from '@/features/workspace/components/selection-provider';
 import type { WorkspaceData, Row } from '@/features/workspace/domain/types';
 
@@ -119,41 +120,17 @@ export function PendingActionsView({ data }: { data: WorkspaceData }) {
       </header>
 
       {/* Tarjetas de resumen por categoría */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14, marginBottom: 24 }}>
-        {[
+      <KpiFilterBar
+        selectedKey={selectedCategory}
+        onSelect={setSelectedCategory}
+        items={[
           { key: 'all', label: 'Todos los pendientes', count: counts.all, icon: 'list' },
           { key: 'review', label: 'Por revisar', count: counts.review, icon: 'approvals' },
           { key: 'approve', label: 'Por aprobar', count: counts.approve, icon: 'check' },
           { key: 'action', label: 'Por hacer', count: counts.action, icon: 'tasks' },
           { key: 'correction', label: 'Requieren corrección', count: counts.correction, icon: 'bell' },
-        ].map(cat => {
-          const active = selectedCategory === cat.key;
-          return (
-            <button
-              key={cat.key}
-              type="button"
-              className={'panel ' + (active ? 'active-cat' : '')}
-              style={{
-                padding: '16px 18px',
-                textAlign: 'left',
-                border: active ? '2px solid var(--accent)' : '1px solid var(--line)',
-                background: active ? 'var(--accent-light)' : 'var(--surface)',
-                borderRadius: 10,
-                display: 'grid',
-                gap: 6,
-                cursor: 'pointer',
-              }}
-              onClick={() => setSelectedCategory(cat.key)}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span className="muted" style={{ fontSize: 12, fontWeight: 600 }}>{cat.label}</span>
-                <Icon name={cat.icon} size={16} />
-              </div>
-              <strong style={{ fontSize: 24, color: active ? 'var(--accent)' : 'inherit' }}>{cat.count}</strong>
-            </button>
-          );
-        })}
-      </div>
+        ]}
+      />
 
       {/* Barra de búsqueda y filtros */}
       <div className="panel" style={{ padding: '14px 18px', marginBottom: 20, display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>

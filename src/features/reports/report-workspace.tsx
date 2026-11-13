@@ -8,21 +8,61 @@ import {label, money} from '@/features/workspace/components/labels';
 import {loadReport} from './application/load-report';
 import {buildReport, reportCsv, type ReportKind} from './domain/report-rows';
 
-const kinds: [ReportKind, string, string][] = [
-  ['investment', 'Inversión y compras', 'Ingresos valorizados y saldo del proyecto'],
-  ['movements', 'Movimientos', 'Entradas, salidas y reservas'],
-  ['costs', 'Materiales entregados', 'Valor de las entregas registradas'],
-  ['tasks', 'Avances y plazos', 'Estado, avance validado y vencimientos'],
-  ['inventory', 'Inventario', 'Existencias y valor actual'],
-  ['requests', 'Solicitudes', 'Pedidos, estados y montos solicitados'],
-  ['schedule_delays', 'Cronograma y atrasos', 'Tareas vencidas, por vencer y proyectos con retraso'],
-  ['workload_assignee', 'Carga por responsable', 'Tareas abiertas, vencidas y avance por colaborador'],
-  ['purchases_with_voucher', 'Compras con comprobante', 'Listado auditable con factura/boleta y verificador'],
-  ['purchases_legacy', 'Compras sin comprobante', 'Registro histórico de compras sin comprobante'],
-  ['material_reconciliation', 'Conciliación de materiales', 'Comparativo entregado, consumido, devuelto y diferencias'],
-  ['pending_returnables', 'Retornables pendientes', 'Herramientas y equipos en poder de colaboradores'],
-  ['audit_approvals', 'Auditoría de aprobaciones', 'Registro inmutable de aprobaciones, rechazos y motivos']
+type ReportGroupId = 'budget' | 'projects' | 'materials' | 'audit';
+
+const reportGroups: {
+  id: ReportGroupId;
+  title: string;
+  subtitle: string;
+  icon: 'approvals' | 'tasks' | 'materials' | 'reports';
+  items: [ReportKind, string][];
+}[] = [
+  {
+    id: 'budget',
+    title: 'Presupuesto y compras',
+    subtitle: 'Inversión, saldo y comprobantes',
+    icon: 'approvals',
+    items: [
+      ['investment', 'Inversión y presupuesto'],
+      ['purchases_with_voucher', 'Compras con comprobante'],
+      ['purchases_legacy', 'Compras sin comprobante']
+    ]
+  },
+  {
+    id: 'projects',
+    title: 'Proyectos y tareas',
+    subtitle: 'Avances, plazos, atrasos y carga',
+    icon: 'tasks',
+    items: [
+      ['tasks', 'Avances y plazos'],
+      ['schedule_delays', 'Cronograma y atrasos'],
+      ['workload_assignee', 'Carga por responsable']
+    ]
+  },
+  {
+    id: 'materials',
+    title: 'Inventario y materiales',
+    subtitle: 'Stock, kardex, entregas y retornables',
+    icon: 'materials',
+    items: [
+      ['inventory', 'Inventario actual'],
+      ['movements', 'Movimientos (Kardex)'],
+      ['costs', 'Materiales entregados'],
+      ['requests', 'Solicitudes'],
+      ['material_reconciliation', 'Conciliación'],
+      ['pending_returnables', 'Retornables pendientes']
+    ]
+  },
+  {
+    id: 'audit',
+    title: 'Auditoría',
+    subtitle: 'Trazabilidad de aprobaciones y rechazos',
+    icon: 'reports',
+    items: [['audit_approvals', 'Auditoría de aprobaciones']]
+  }
 ];
+
+const kinds: [ReportKind, string][] = reportGroups.flatMap(g => g.items);
 
 const descriptions: Record<ReportKind, string> = {
   investment: 'Inversión registrada por ingreso, con el precio histórico de cada compra. El período filtra la fecha del ingreso. El balance de presupuesto muestra el acumulado completo del proyecto.',
@@ -155,37 +195,51 @@ export function ReportWorkspace({
     URL.revokeObjectURL(url);
   }
 
+  const activeGroup = reportGroups.find(g => g.items.some(([id]) => id === kind)) ?? reportGroups[0];
+
   return (
     <section className="reports-workspace">
-      <div className="reports-categories">
-        {kinds.map(([id, title, desc]) => (
-          <button
-            key={id}
-            className={kind === id ? 'report-category active' : 'report-category'}
-            aria-pressed={kind === id}
-            onClick={() => {
-              setKind(id);
-              setState('all');
-            }}
-          >
-            <Icon
-              name={
-                id === 'tasks' || id === 'schedule_delays' || id === 'workload_assignee'
-                  ? 'tasks'
-                  : id === 'requests' || id === 'material_reconciliation' || id === 'pending_returnables'
-                  ? 'requests'
-                  : id === 'costs' || id === 'audit_approvals'
-                  ? 'reports'
-                  : id === 'purchases_with_voucher' || id === 'purchases_legacy'
-                  ? 'approvals'
-                  : 'materials'
-              }
-            />
-            <strong>{title}</strong>
-            <span>{desc}</span>
-          </button>
-        ))}
+      <div className="reports-categories" style={{gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))'}}>
+        {reportGroups.map(group => {
+          const isGroupActive = group.id === activeGroup.id;
+          return (
+            <button
+              key={group.id}
+              className={isGroupActive ? 'report-category active' : 'report-category'}
+              aria-pressed={isGroupActive}
+              onClick={() => {
+                if (!isGroupActive) {
+                  setKind(group.items[0][0]);
+                  setState('all');
+                }
+              }}
+            >
+              <Icon name={group.icon} />
+              <strong>{group.title}</strong>
+              <span>{group.subtitle}</span>
+            </button>
+          );
+        })}
       </div>
+
+      {activeGroup.items.length > 1 && (
+        <div className="task-scope-switch" role="tablist" aria-label={`Reportes de ${activeGroup.title}`}>
+          {activeGroup.items.map(([id, title]) => (
+            <button
+              key={id}
+              role="tab"
+              aria-selected={kind === id}
+              className={kind === id ? 'button primary small' : 'button secondary small'}
+              onClick={() => {
+                setKind(id);
+                setState('all');
+              }}
+            >
+              {title}
+            </button>
+          ))}
+        </div>
+      )}
 
       {kind === 'investment' && (
         <ProjectBudget

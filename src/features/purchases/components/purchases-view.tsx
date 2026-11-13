@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useMemo, useTransition } from 'react';
-import { useRouter } from 'next/navigation';
+import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Icon } from '@/components/shared/icon';
 import { Dialog } from '@/features/workspace/components/dialog';
 import { useWorkspaceSelection } from '@/features/workspace/components/selection-provider';
@@ -33,6 +33,9 @@ const STATUS_LABELS: Record<string, { label: string; bg: string; color: string }
 
 export function PurchasesView({ data }: { data: WorkspaceData }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const targetPurchaseId = searchParams.get('id');
+  const handledPurchaseIdRef = useRef<string | null>(null);
   const { organizationId } = useWorkspaceSelection();
 
   // Estados de vista y filtros
@@ -194,6 +197,24 @@ export function PurchasesView({ data }: { data: WorkspaceData }) {
     setExistingFileHash(purchase.voucher_file_sha256);
     setShowModal(true);
   };
+
+  useEffect(() => {
+    if (!targetPurchaseId || handledPurchaseIdRef.current === targetPurchaseId) return;
+    const match = purchases.find(p => p.id === targetPurchaseId);
+    if (!match) return;
+    handledPurchaseIdRef.current = targetPurchaseId;
+    setSelectedStatus('all');
+    setSelectedProject('all');
+    setSearch(`${match.voucher_series}-${match.voucher_number}`);
+    if (
+      match.status === 'draft' ||
+      match.status === 'correction_requested' ||
+      match.status === 'blocked_budget'
+    ) {
+      handleOpenEdit(match);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [purchases, targetPurchaseId]);
 
   // Guardar compra (borrador o envío)
   const handleSavePurchase = async (submit: boolean) => {

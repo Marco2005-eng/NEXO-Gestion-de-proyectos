@@ -22,7 +22,12 @@ const paths: Record<string, string> = {
   list: 'M8 6h13M8 12h13M8 18h13M3 6h1M3 12h1M3 18h1', logout: 'M9 3H3v18h6M8 12h13m-5-5 5 5-5 5',
   user: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8',
   chevron: 'm6 9 6 6 6-6',
+  help: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM12 17h.01M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3',
+  book: 'M4 19.5A2.5 2.5 0 0 1 6.5 17H20M4 19.5A2.5 2.5 0 0 0 6.5 22H20V2H6.5A2.5 2.5 0 0 0 4 4.5v15ZM10 6h6M10 10h6',
+  lightbulb: 'M9 18h6M10 22h4M12 2a7 7 0 0 0-7 7c0 2.5 1.5 4.5 2.5 5.5.5.5.5 1.5.5 2.5h8c0-1 0-2 .5-2.5 1-1 2.5-3 2.5-5.5a7 7 0 0 0-7-7Z',
+  sparkles: 'm12 3 1.5 4.5L18 9l-4.5 1.5L12 15l-1.5-4.5L6 9l4.5-1.5L12 3Zm7 13 1 3 3 1-3 1-1 3-1-3-3-1 3-1 1-3Z',
+  compass: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Zm4.24-14.24-2.83 7.07-7.07 2.83 2.83-7.07 7.07-2.83Z',
 };
-export function Icon({ name, size = 20, style }: { name: string; size?: number; style?: CSSProperties }) {
-  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={style}><path d={paths[name] ?? paths.projects} /></svg>;
+export function Icon({ name, size = 20, style, className }: { name: string; size?: number; style?: CSSProperties; className?: string }) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={style} className={className}><path d={paths[name] ?? paths.projects} /></svg>;
 }

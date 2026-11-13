@@ -4,6 +4,7 @@ import { useMemo, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Icon } from '@/components/shared/icon';
+import { KpiFilterBar } from '@/components/shared/kpi-filter-bar';
 import { useWorkspaceSelection } from '@/features/workspace/components/selection-provider';
 import { snoozeAlertAction } from '@/features/alerts/application/actions';
 import type { WorkspaceData } from '@/features/workspace/domain/types';
@@ -106,40 +107,23 @@ export function AlertsView({ data }: { data: WorkspaceData }) {
   };
 
   return (
-    <div style={{ padding: 24, maxWidth: 1200, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 20 }}>
-      {/* Encabezado */}
-      <div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <div
-            style={{
-              width: 40,
-              height: 40,
-              borderRadius: 10,
-              background: 'var(--amber-bg, #fef3c7)',
-              color: '#d97706',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <Icon name="bell" size={22} />
-          </div>
-          <div>
-            <h1 style={{ margin: 0, fontSize: 24, fontWeight: 700, letterSpacing: '-0.02em' }}>
-              Alertas del Sistema
-            </h1>
-            <p style={{ margin: 0, fontSize: 13, color: 'var(--text-muted, #64748b)' }}>
-              Monitoreo continuo de desvíos en tareas, presupuestos e inventarios con aviso temprano.
-            </p>
-          </div>
+    <div className="page-content">
+      <header className="page-heading">
+        <div>
+          <span className="eyebrow">MI TRABAJO</span>
+          <h1>Alertas del Sistema</h1>
+          <p className="muted">
+            Monitoreo continuo de desvíos en tareas, presupuestos e inventarios con aviso temprano.
+          </p>
         </div>
-      </div>
+      </header>
 
       {feedback && (
         <div
+          className="panel"
           style={{
             padding: '10px 14px',
-            borderRadius: 8,
+            marginBottom: 16,
             fontSize: 13,
             background: feedback.startsWith('Error') ? '#fef2f2' : '#f0fdf4',
             color: feedback.startsWith('Error') ? '#b91c1c' : '#15803d',
@@ -161,64 +145,15 @@ export function AlertsView({ data }: { data: WorkspaceData }) {
       )}
 
       {/* Tarjetas resumen */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
-        <button
-          type="button"
-          onClick={() => setSelectedSeverity('all')}
-          style={{
-            padding: '14px 16px',
-            borderRadius: 10,
-            border: selectedSeverity === 'all' ? '2px solid var(--accent)' : '1px solid var(--border)',
-            background: 'var(--card-bg, #fff)',
-            textAlign: 'left',
-            cursor: 'pointer',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 4,
-          }}
-        >
-          <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Todas las alertas</span>
-          <span style={{ fontSize: 24, fontWeight: 800 }}>{counts.all}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setSelectedSeverity('critical')}
-          style={{
-            padding: '14px 16px',
-            borderRadius: 10,
-            border: selectedSeverity === 'critical' ? '2px solid #dc2626' : '1px solid var(--border)',
-            background: selectedSeverity === 'critical' ? '#fef2f2' : 'var(--card-bg, #fff)',
-            textAlign: 'left',
-            cursor: 'pointer',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 4,
-          }}
-        >
-          <span style={{ fontSize: 12, color: '#dc2626', fontWeight: 600 }}>Críticas</span>
-          <span style={{ fontSize: 24, fontWeight: 800, color: '#dc2626' }}>{counts.critical}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setSelectedSeverity('warning')}
-          style={{
-            padding: '14px 16px',
-            borderRadius: 10,
-            border: selectedSeverity === 'warning' ? '2px solid #d97706' : '1px solid var(--border)',
-            background: selectedSeverity === 'warning' ? '#fffbeb' : 'var(--card-bg, #fff)',
-            textAlign: 'left',
-            cursor: 'pointer',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 4,
-          }}
-        >
-          <span style={{ fontSize: 12, color: '#d97706', fontWeight: 600 }}>Advertencias</span>
-          <span style={{ fontSize: 24, fontWeight: 800, color: '#d97706' }}>{counts.warning}</span>
-        </button>
-      </div>
+      <KpiFilterBar
+        selectedKey={selectedSeverity}
+        onSelect={(key) => setSelectedSeverity(key as 'all' | 'critical' | 'warning')}
+        items={[
+          { key: 'all', label: 'Todas las alertas', count: counts.all, icon: 'bell' },
+          { key: 'critical', label: 'Críticas', count: counts.critical, accentColor: '#dc2626', activeBg: '#fef2f2' },
+          { key: 'warning', label: 'Advertencias', count: counts.warning, accentColor: '#d97706', activeBg: '#fffbeb' },
+        ]}
+      />
 
       {/* Barra de filtros */}
       <div

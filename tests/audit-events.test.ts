@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+﻿import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
@@ -31,7 +31,7 @@ test('auditoria: tabla append-only, helper log_audit_event y RLS', { timeout: 60
       'supabase/migrations/20261010040000_personal_profile.sql',
       'supabase/migrations/20261011000000_task_update_policy.sql',
       'supabase/migrations/20261011010000_platform_organizations.sql',
-      'supabase/23_auditoria_eventos.sql',
+      'supabase/migrations/20261104000000_audit_events.sql',
     ]) {
       await db.exec(sql(file));
     }
@@ -153,3 +153,4 @@ test('auditoria: tabla append-only, helper log_audit_event y RLS', { timeout: 60
     await db.close();
   }
 });
+

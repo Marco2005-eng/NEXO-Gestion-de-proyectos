@@ -3,10 +3,15 @@
 import React, { useState } from 'react';
 import type { Row, WorkspaceData } from '@/features/workspace/domain/types';
 import { mutateWorkspace } from '@/features/workspace/application/actions';
+import {
+  getAdjustmentEvidenceUrlAction,
+  uploadAdjustmentEvidenceAction,
+} from '@/features/purchases/application/actions';
 import { Dialog } from '@/features/workspace/components/dialog';
 import { TransferVoucherModal } from './transfer-voucher-modal';
 import { date, quantity } from '@/features/workspace/components/labels';
 import { Icon } from '@/components/shared/icon';
+import { useWorkspaceSelection } from '@/features/workspace/components/selection-provider';
 
 interface AdjustmentsViewProps {
   data: WorkspaceData;
@@ -51,7 +56,7 @@ export function AdjustmentsView({ data }: AdjustmentsViewProps) {
     'physical_count' | 'damage' | 'loss' | 'expiry' | 'error_correction' | 'return_damage'
   >('physical_count');
   const [adjNotes, setAdjNotes] = useState('');
-  const [adjEvidencePath, setAdjEvidencePath] = useState('');
+  const [adjEvidenceFile, setAdjEvidenceFile] = useState<File | null>(null);
   const [adjItems, setAdjItems] = useState<NewAdjustmentItem[]>([
     { material_id: '', qty_delta: '', notes: '' },
   ]);
@@ -70,8 +75,9 @@ export function AdjustmentsView({ data }: AdjustmentsViewProps) {
   // Formulario de Recepción de Traslado
   const [receivedQtys, setReceivedQtys] = useState<Record<string, string>>({});
 
-  const currentMember = data.members.find(m => m.user_id === data.userId);
-  const currentOrgId = data.organizations[0]?.id ? String(data.organizations[0].id) : '';
+  const { organizationId: selectedOrgId } = useWorkspaceSelection();
+  const currentOrgId = selectedOrgId || (data.organizations[0]?.id ? String(data.organizations[0].id) : '');
+  const currentMember = data.members.find(m => m.user_id === data.userId && (!currentOrgId || m.organization_id === currentOrgId));
 
   const canManageStock =
     data.platformAdmin ||
@@ -171,8 +177,8 @@ export function AdjustmentsView({ data }: AdjustmentsViewProps) {
       setError('Selecciona un almacén.');
       return;
     }
-    if (['damage', 'loss', 'expiry'].includes(adjReason) && !adjEvidencePath.trim()) {
-      setError('Para mermas, pérdidas o vencimientos es obligatorio adjuntar un archivo de evidencia.');
+    if (['damage', 'loss', 'expiry'].includes(adjReason) && !adjEvidenceFile) {
+      setError('Para mermas, pérdidas o vencimientos es obligatorio adjuntar una foto o PDF de evidencia.');
       return;
     }
     const validItems = adjItems.filter(i => i.material_id && Number(i.qty_delta) !== 0);
@@ -195,13 +201,30 @@ export function AdjustmentsView({ data }: AdjustmentsViewProps) {
     setSuccess('');
 
     try {
+      let evidencePath: string | null = null;
+      let evidenceHash: string | null = null;
+
+      if (adjEvidenceFile) {
+        const fd = new FormData();
+        fd.append('file', adjEvidenceFile);
+        fd.append('organization_id', currentOrgId);
+        const uploadRes = await uploadAdjustmentEvidenceAction(fd);
+        if (!uploadRes.ok) {
+          setError(uploadRes.message || 'No se pudo subir el archivo de evidencia.');
+          setBusy(false);
+          return;
+        }
+        evidencePath = uploadRes.path || null;
+        evidenceHash = uploadRes.sha256 || null;
+      }
+
       const res = await mutateWorkspace('adjustment.create', {
         organization_id: currentOrgId,
         warehouse_id: adjWarehouseId,
         reason: adjReason,
         notes: adjNotes.trim() || null,
-        evidence_file_path: adjEvidencePath.trim() || null,
-        evidence_file_sha256: adjEvidencePath.trim() ? 'evidence-sha256' : null,
+        evidence_file_path: evidencePath,
+        evidence_file_sha256: evidenceHash,
         items: validItems.map(i => ({
           material_id: i.material_id,
           qty_delta: Number(i.qty_delta),
@@ -217,7 +240,7 @@ export function AdjustmentsView({ data }: AdjustmentsViewProps) {
         setAdjWarehouseId('');
         setAdjReason('physical_count');
         setAdjNotes('');
-        setAdjEvidencePath('');
+        setAdjEvidenceFile(null);
         setAdjItems([{ material_id: '', qty_delta: '', notes: '' }]);
       }
     } catch (err: unknown) {
@@ -716,18 +739,17 @@ export function AdjustmentsView({ data }: AdjustmentsViewProps) {
                         </td>
                         <td>
                           {adj.evidence_file_path ? (
-                            <span
-                              style={{
-                                fontSize: 11,
-                                color: 'var(--accent)',
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: 5,
-                                fontWeight: 600,
+                            <button
+                              type="button"
+                              className="button secondary small"
+                              onClick={async () => {
+                                const res = await getAdjustmentEvidenceUrlAction(String(adj.evidence_file_path));
+                                if (res.ok && res.url) window.open(res.url, '_blank', 'noopener,noreferrer');
+                                else setError(res.message || 'No se pudo abrir la evidencia.');
                               }}
                             >
-                              <Icon name="documents" size={14} /> Adjunta
-                            </span>
+                              <Icon name="documents" size={14} /> Ver evidencia
+                            </button>
                           ) : (
                             <span className="muted">No requerida</span>
                           )}
@@ -973,28 +995,40 @@ export function AdjustmentsView({ data }: AdjustmentsViewProps) {
                 </select>
               </label>
 
-              <label className="full">
-                <span>
-                  Archivo o acta de evidencia{' '}
-                  {['damage', 'loss', 'expiry'].includes(adjReason) && (
-                    <span className="required">* (Obligatorio)</span>
-                  )}
-                </span>
-                <input
-                  type="text"
-                  placeholder={
-                    ['damage', 'loss', 'expiry'].includes(adjReason)
-                      ? 'Ruta o código del acta fotográfica / informe técnico…'
-                      : 'Opcional para conteo físico o corrección…'
-                  }
-                  value={adjEvidencePath}
-                  required={['damage', 'loss', 'expiry'].includes(adjReason)}
-                  onChange={e => setAdjEvidencePath(e.target.value)}
-                />
-                <small className="form-help">
-                  Se vincula al repositorio seguro <code>adjustment-evidence</code>.
-                </small>
-              </label>
+              <div className="full">
+                <label className="document-upload-box">
+                  <span className="document-upload-icon">
+                    <Icon name="documents" size={22} />
+                  </span>
+                  <strong>
+                    Foto o acta de evidencia{' '}
+                    {['damage', 'loss', 'expiry'].includes(adjReason) && (
+                      <span className="required">* (Obligatorio)</span>
+                    )}
+                  </strong>
+                  <span>
+                    {adjEvidenceFile
+                      ? `✓ ${adjEvidenceFile.name} (${Math.max(1, Math.round(adjEvidenceFile.size / 1024))} KB)`
+                      : 'Haz clic para adjuntar foto o PDF (JPG, PNG, WEBP, PDF · máx. 20 MB)'}
+                  </span>
+                  <input
+                    type="file"
+                    accept=".pdf,.jpg,.jpeg,.png,.webp"
+                    onChange={e => setAdjEvidenceFile(e.target.files?.[0] ?? null)}
+                  />
+                </label>
+                {adjEvidenceFile && (
+                  <div style={{ marginTop: 6, display: 'flex', justifyContent: 'flex-end' }}>
+                    <button
+                      type="button"
+                      className="button secondary small"
+                      onClick={() => setAdjEvidenceFile(null)}
+                    >
+                      Quitar archivo
+                    </button>
+                  </div>
+                )}
+              </div>
 
               <label className="full">
                 <span>Notas y justificación del ajuste</span>

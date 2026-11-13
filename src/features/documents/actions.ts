@@ -1,9 +1,9 @@
 'use server';
 import {requireUser} from '@/features/auth/application/session';
-import {loadWorkspace} from '@/features/workspace/infrastructure/load-workspace';
+import {loadShellContext} from '@/features/workspace/infrastructure/load-workspace';
 import {hasGrant} from '@/features/workspace/domain/types';
 export async function documentTeam(projectId:string){
- const {client}=await requireUser();const workspace=await loadWorkspace();const project=workspace.projects.find(p=>p.id===projectId);
+ const {client}=await requireUser();const workspace=await loadShellContext();const project=workspace.projects.find(p=>p.id===projectId);
  if(!project||!hasGrant(workspace.grants,'document.manage',String(project.organization_id),projectId,project.area_id as string|null))return {members:[],error:'No tienes permiso para compartir documentos en este proyecto.'};
  const members:{id:string;name:string;job:string}[]=[];
  for(let offset=0;;offset+=500){

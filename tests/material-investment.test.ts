@@ -1,4 +1,4 @@
-import {test} from 'node:test';
+﻿import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {PGlite} from '@electric-sql/pglite';
@@ -25,10 +25,10 @@ test('inversión: costo histórico, presupuesto, ampliación, stock y aislamient
     await db.exec(sql('supabase/migrations/20261010040000_personal_profile.sql'));
     await db.exec(sql('supabase/migrations/20261011000000_task_update_policy.sql'));
     await db.exec(sql('supabase/migrations/20261011010000_platform_organizations.sql'));
-    await db.exec(sql('supabase/20_permisos_jefes_proyectos.sql'));
-    await db.exec(sql('supabase/20_permisos_jefes_proyectos.sql'));
+    await db.exec(sql('supabase/migrations/20261011100000_project_creation_role_permissions.sql'));
+    await db.exec(sql('supabase/migrations/20261011100000_project_creation_role_permissions.sql'));
 
-    await db.exec(sql('supabase/15_materiales_excel_solicitudes.sql'));
+    await db.exec(sql('supabase/migrations/20261011050000_material_import_requests.sql'));
 
  const admin='11111111-1111-4111-8111-111111111111',lead='22222222-2222-4222-8222-222222222222';
  await db.query('insert into auth.users(id,email) values($1,$2),($3,$4)',[admin,'admin@example.test',lead,'lead@example.test']);
@@ -39,7 +39,7 @@ test('inversión: costo histórico, presupuesto, ampliación, stock y aislamient
  const entry=async(operation:string,quantity:number,price:number,token:string)=>db.query('select nexo_material_entry($1::jsonb)',[JSON.stringify({project_id:project,operation,sku:'CAB',name:'Cable',unit:'metro',kind:'consumable',quantity,price,minimum:0,digest:token.repeat(64)})]);
  await actor(admin);
  await db.query('select nexo_import_materials($1::jsonb)',[JSON.stringify({project_id:project,mode:'initial',file_digest:'a'.repeat(64),file_name:'historia.xlsx',rows:[{sku:'CAB',name:'Cable',unit:'metro',kind:'consumable',quantity:5,price:10,minimum:0}]})]);
- await db.exec('reset role');await db.exec(sql('supabase/21_inversion_materiales_presupuesto.sql'));await db.exec(sql('supabase/21_inversion_materiales_presupuesto.sql'));
+ await db.exec('reset role');await db.exec(sql('supabase/migrations/20261011110000_material_investment_budget.sql'));await db.exec(sql('supabase/migrations/20261011110000_material_investment_budget.sql'));
  await actor(admin);
  const balance=async()=>((await db.query<{value:{budget:number;spent:number;remaining:number|null;missing:number;costs:{id:string}[]}}>('select nexo_project_balance($1) value',[project])).rows[0].value);
  assert.equal((await balance()).missing,1);assert.equal((await balance()).remaining,null);
@@ -81,3 +81,4 @@ test('inversión: costo histórico, presupuesto, ampliación, stock y aislamient
 
  }finally{await db.close();}
 });
+

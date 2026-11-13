@@ -2,7 +2,8 @@
 import {Icon} from '@/components/shared/icon';
 import {DocumentUpload} from './document-upload';
 import {DocumentDetail} from './document-detail';
-import {useEffect, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
+import {useSearchParams} from 'next/navigation';
 import {createClient} from '@/lib/supabase/client';
 import {hasGrant, type WorkspaceData} from '@/features/workspace/domain/types';
 import {Dialog} from '@/features/workspace/components/dialog';
@@ -71,6 +72,9 @@ export function DocumentWorkspace({
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
+  const searchParams = useSearchParams();
+  const targetDocId = searchParams.get('id');
+  const handledDocIdRef = useRef<string | null>(null);
   const [selected, setSelected] = useState<Document | null>(null);
   const [creating, setCreating] = useState(false);
   const [project, setProject] = useState('');
@@ -80,6 +84,15 @@ export function DocumentWorkspace({
   const [preview, setPreview] = useState<{url: string; name: string; mime: string} | null>(null);
 
   const projects = data.projects.filter(p => p.organization_id === organizationId);
+
+  useEffect(() => {
+    if (!targetDocId || handledDocIdRef.current === targetDocId) return;
+    const match = documents.find(d => d.id === targetDocId);
+    if (match) {
+      handledDocIdRef.current = targetDocId;
+      setSelected(match);
+    }
+  }, [documents, targetDocId]);
   const canCreate = (id: string) =>
     !!data.platformAdmin ||
     hasGrant(data.grants, 'document.manage', organizationId, id, String(projects.find(p => p.id === id)?.area_id ?? ''));

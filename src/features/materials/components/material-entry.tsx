@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import Link from 'next/link';
 import { Dialog } from '@/features/workspace/components/dialog';
 import { hasGrant, type Row, type WorkspaceData } from '@/features/workspace/domain/types';
 import { mutateWorkspace } from '@/features/workspace/application/actions';
@@ -26,7 +27,19 @@ export function MaterialEntry({
       hasGrant(data.grants, 'material.manage_stock', organizationId, String(p.id), p.area_id as string | null) &&
       hasGrant(data.grants, 'material.manage_catalog', organizationId, String(p.id), p.area_id as string | null)
   );
-  const [project, setProject] = useState(projects.some(p => p.id === projectId) ? projectId : String(projects[0]?.id ?? ''));
+  const editingWarehouse = editing
+    ? data.warehouses.find(w => w.id === editing.warehouse_id)
+    : undefined;
+  const editingProjectId = String(
+    editing?.project_id ?? editingWarehouse?.project_id ?? ''
+  );
+  const initialProject =
+    editingProjectId && projects.some(p => p.id === editingProjectId)
+      ? editingProjectId
+      : projects.some(p => p.id === projectId)
+        ? projectId
+        : String(projects[0]?.id ?? '');
+  const [project, setProject] = useState(initialProject);
   const [warehouse, setWarehouse] = useState(String(editing?.warehouse_id ?? ''));
   const [query, setQuery] = useState('');
   const [material, setMaterial] = useState(String(editing?.material_id ?? ''));
@@ -95,8 +108,12 @@ export function MaterialEntry({
           <div className="form-section-header full">
             <span className="request-step">01</span>
             <div>
-              <h3>Destino e identificación</h3>
-              <p>Selecciona el proyecto, almacén receptor y el material del catálogo (o crea uno nuevo).</p>
+              <h3>{editing ? 'Material seleccionado' : 'Destino e identificación'}</h3>
+              <p>
+                {editing
+                  ? 'Datos base del ítem en inventario (protegidos para mantener la integridad del Kardex).'
+                  : 'Selecciona el proyecto, almacén receptor y el material del catálogo (o crea uno nuevo).'}
+              </p>
             </div>
           </div>
 
@@ -176,8 +193,12 @@ export function MaterialEntry({
           <div className="form-section-header full">
             <span className="request-step">02</span>
             <div>
-              <h3>Especificaciones y cantidades</h3>
-              <p>Define las propiedades del ítem, unidades ingresadas, precio unitario y umbral de alerta.</p>
+              <h3>{editing ? 'Actualización y evidencia' : 'Especificaciones y cantidades'}</h3>
+              <p>
+                {editing
+                  ? 'Actualiza nombre, stock mínimo o precio estándar e indica el motivo y respaldo.'
+                  : 'Define las propiedades del ítem, unidades ingresadas, precio unitario y umbral de alerta.'}
+              </p>
             </div>
           </div>
 
@@ -279,7 +300,7 @@ export function MaterialEntry({
             </>
           )}
 
-          <label className={!editing ? '' : 'full'}>
+          <label className={!editing ? '' : ''}>
             <span>Stock mínimo de alerta</span>
             <input
               name="minimum"
@@ -292,6 +313,50 @@ export function MaterialEntry({
             />
           </label>
 
+          {editing && (
+            <>
+              <label>
+                <span>Precio unitario estándar (S/)</span>
+                <input
+                  name="price"
+                  type="number"
+                  min="0"
+                  max="1000000"
+                  step="0.0001"
+                  placeholder="0.00"
+                  defaultValue={
+                    chosen?.standard_cost === null || chosen?.standard_cost === undefined
+                      ? ''
+                      : Number(chosen.standard_cost)
+                  }
+                  key={'edit-price' + material}
+                />
+              </label>
+
+              <label className="full">
+                <span>
+                  Motivo o evidencia de actualización <span className="required">*</span>
+                </span>
+                <input
+                  name="reason"
+                  required
+                  minLength={5}
+                  maxLength={300}
+                  placeholder="Ej.: Corrección de nombre o precio según factura F001-240"
+                />
+              </label>
+
+              <label className="full">
+                <span>Documento o referencia de respaldo (opcional)</span>
+                <input
+                  name="evidence_ref"
+                  maxLength={180}
+                  placeholder="N° de factura, guía de remisión, acta o enlace de sustento"
+                />
+              </label>
+            </>
+          )}
+
           {!editing && (
             <label>
               <span>Comprobante o referencia (opcional)</span>
@@ -299,9 +364,23 @@ export function MaterialEntry({
             </label>
           )}
 
+          {editing && (
+            <div className="notice full" style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between' }}>
+              <span>¿Necesitas modificar el <strong>stock físico</strong> o ingresar una <strong>compra</strong>? Hazlo con respaldo en:</span>
+              <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <Link className="button secondary small" href="/materiales/ajustes" onClick={onClose}>
+                  Ajustes y traslados
+                </Link>
+                <Link className="button secondary small" href="/materiales/compras" onClick={onClose}>
+                  Registrar compra
+                </Link>
+              </span>
+            </div>
+          )}
+
           <p className="form-help full">
             {editing
-              ? 'Actualiza el nombre y el stock mínimo de alerta. El código SKU, unidad y clasificación se conservan para mantener la integridad del Kardex histórico.'
+              ? 'El cambio de nombre, stock mínimo y precio estándar queda registrado en auditoría con tu motivo y referencia. El código SKU, unidad y clasificación se conservan para proteger el Kardex.'
               : 'El importe de esta operación se imputa al presupuesto del proyecto seleccionado. Para compras formales con verificación documental (SoD), utiliza el módulo Compras.'}
           </p>
 

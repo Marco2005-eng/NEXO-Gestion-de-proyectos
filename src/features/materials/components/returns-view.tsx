@@ -7,6 +7,7 @@ import { Dialog } from '@/features/workspace/components/dialog';
 import { ReturnVoucherModal } from './return-voucher-modal';
 import { date, quantity } from '@/features/workspace/components/labels';
 import { Icon } from '@/components/shared/icon';
+import { useWorkspaceSelection } from '@/features/workspace/components/selection-provider';
 import Link from 'next/link';
 
 interface ReturnsViewProps {
@@ -37,17 +38,24 @@ export function ReturnsView({ data }: ReturnsViewProps) {
   // Estado para el formulario de rechazo
   const [rejectionReason, setRejectionReason] = useState('');
 
-  const currentMember = data.members.find(m => m.user_id === data.userId);
+  const { organizationId: selectedOrgId } = useWorkspaceSelection();
+  const currentOrgId = selectedOrgId || (data.organizations[0]?.id ? String(data.organizations[0].id) : '');
+  const currentMember = data.members.find(m => m.user_id === data.userId && (!currentOrgId || m.organization_id === currentOrgId));
   const canVerifyStock =
     data.platformAdmin ||
     data.grants.some(
       g =>
-        g.codes.includes('material.manage_stock') ||
-        g.codes.includes('material.return_verify') ||
-        g.codes.includes('organization.manage')
+        (!currentOrgId || g.organizationId === currentOrgId) &&
+        (g.codes.includes('material.manage_stock') ||
+          g.codes.includes('material.return_verify') ||
+          g.codes.includes('organization.manage'))
     );
 
-  const returns = data.returns.filter(r => {
+  const orgReturns = currentOrgId
+    ? data.returns.filter(r => r.organization_id === currentOrgId)
+    : data.returns;
+
+  const returns = orgReturns.filter(r => {
     if (statusFilter !== 'all' && (r.status || 'registered') !== statusFilter) return false;
     if (projectFilter !== 'all') {
       const req = data.requests.find(rq => rq.id === r.request_id);
@@ -63,9 +71,9 @@ export function ReturnsView({ data }: ReturnsViewProps) {
     return true;
   });
 
-  const pendingCount = data.returns.filter(r => (r.status || 'registered') === 'registered').length;
-  const verifiedCount = data.returns.filter(r => r.status === 'verified').length;
-  const rejectedCount = data.returns.filter(r => r.status === 'rejected').length;
+  const pendingCount = orgReturns.filter(r => (r.status || 'registered') === 'registered').length;
+  const verifiedCount = orgReturns.filter(r => r.status === 'verified').length;
+  const rejectedCount = orgReturns.filter(r => r.status === 'rejected').length;
 
   const startVerification = (ret: Row) => {
     setVerifyingReturn(ret);

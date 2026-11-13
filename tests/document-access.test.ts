@@ -1,4 +1,4 @@
-import {test} from 'node:test';
+Ôªøimport {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
@@ -26,8 +26,8 @@ test('documentos: acceso privado, versiones habilitadas y revisi√≥n de la versi√
  insert into profiles values('${owner}'),('${recipient}'),('${other}'),('${approver}');insert into organizations values('${org}');insert into projects(id,organization_id,deleted_at) values('${project}','${org}',null);
  grant select on public.projects to authenticated;
  insert into organization_members values('${uuid(11)}','${org}','${owner}','active'),('${member}','${org}','${recipient}','active'),('${uuid(13)}','${org}','${other}','active'),('${uuid(14)}','${org}','${approver}','active');`);
- await db.exec(await readFile('supabase/17_documentos_restringidos.sql','utf8'));
- await db.exec(await readFile('supabase/17_documentos_restringidos.sql','utf8'));
+ await db.exec(await readFile('supabase/migrations/20261011070000_restricted_documents.sql','utf8'));
+ await db.exec(await readFile('supabase/migrations/20261011070000_restricted_documents.sql','utf8'));
  const actor=async(id:string)=>{await db.query(`select set_config('test.uid',$1,false)`,[id]);};
  const command=async(c:string,p:object)=>db.query('select public.nexo_document_command($1,$2::jsonb)',[c,JSON.stringify(p)]);
  const path=`${org}/${project}/${doc}/${owner}/file1`;
@@ -37,7 +37,7 @@ test('documentos: acceso privado, versiones habilitadas y revisi√≥n de la versi√
  create policy restricted_documents_insert on storage.objects for insert to authenticated with check(bucket_id='restricted-documents' and exists(select 1 from projects p where p.id::text=(storage.foldername(name))[2]));set role authenticated;`);
  await assert.rejects(db.query(`insert into storage.objects(bucket_id,name,metadata) values('restricted-documents',$1,'{"size":100,"mimetype":"application/pdf"}')`,[path]),/row-level security/);
  await db.exec('reset role');
- await db.exec(await readFile('supabase/19_corregir_carga_documentos.sql','utf8'));
+ await db.exec(await readFile('supabase/migrations/20261011090000_document_upload_policy.sql','utf8'));
  await db.exec('set role authenticated');
  await db.query(`insert into storage.objects(bucket_id,name,metadata) values('restricted-documents',$1,'{"size":100,"mimetype":"application/pdf"}')`,[path]);
  await db.exec('reset role');
@@ -69,3 +69,4 @@ test('documentos: acceso privado, versiones habilitadas y revisi√≥n de la versi√
  await actor(other);assert.equal((await db.query<{allowed:boolean}>('select private.document_read($1) allowed',[doc2])).rows[0].allowed,false);
  }finally{await db.close();}
 });
+

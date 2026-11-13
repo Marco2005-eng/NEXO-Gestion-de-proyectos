@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+﻿import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
@@ -31,17 +31,17 @@ test('purchase-voucher: comprobantes obligatorios, anti-duplicados, SoD y revers
       'supabase/migrations/20261010040000_personal_profile.sql',
       'supabase/migrations/20261011000000_task_update_policy.sql',
       'supabase/migrations/20261011010000_platform_organizations.sql',
-      'supabase/13_entregas_revision_tareas.sql',
-      'supabase/14_avances_equipo_revision.sql',
-      'supabase/15_materiales_excel_solicitudes.sql',
-      'supabase/17_documentos_restringidos.sql',
-      'supabase/21_inversion_materiales_presupuesto.sql',
-      'supabase/22_materiales_flujo_completo.sql',
-      'supabase/23_auditoria_eventos.sql',
-      'supabase/24_roles_plantillas_y_pendientes.sql',
-      'supabase/25_tareas_avance_y_cronograma.sql',
-      'supabase/26_alertas_sistema.sql',
-      'supabase/27_compras_con_comprobante.sql',
+      'supabase/migrations/20261011020000_task_review.sql',
+      'supabase/migrations/20261011030000_task_progress_review.sql',
+      'supabase/migrations/20261011050000_material_import_requests.sql',
+      'supabase/migrations/20261011070000_restricted_documents.sql',
+      'supabase/migrations/20261011110000_material_investment_budget.sql',
+      'supabase/migrations/20261012000000_material_flow_completion.sql',
+      'supabase/migrations/20261104000000_audit_events.sql',
+      'supabase/migrations/20261104010000_roles_plantillas_y_pendientes.sql',
+      'supabase/migrations/20261104020000_task_progress_and_cronograma.sql',
+      'supabase/migrations/20261104030000_alerts_system.sql',
+      'supabase/migrations/20261104040000_material_purchases.sql',
     ]) {
       await db.exec(sql(file));
     }
@@ -526,3 +526,4 @@ test('purchase-voucher: comprobantes obligatorios, anti-duplicados, SoD y revers
     await db.close();
   }
 });
+

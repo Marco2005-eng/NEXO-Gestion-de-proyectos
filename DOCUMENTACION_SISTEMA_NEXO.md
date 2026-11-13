@@ -398,15 +398,16 @@ npm start
 
 ### Configuración de la Base de Datos
 En el SQL Editor de Supabase, ejecutar en orden cronológico:
-1. Migraciones históricas base: `supabase/01_instalar_nexo.sql` hasta `supabase/22_materiales_flujo_completo.sql`.
+1. Migraciones históricas base: `supabase/sql/01_instalar_nexo.sql` hasta `supabase/sql/22_materiales_flujo_completo.sql`.
 2. Migraciones de la Reorganización:
-   - `supabase/23_auditoria_eventos.sql`
-   - `supabase/24_roles_plantillas_y_pendientes.sql`
-   - `supabase/25_tareas_avance_y_cronograma.sql`
-   - `supabase/26_alertas_sistema.sql`
-   - `supabase/27_compras_con_comprobante.sql`
-   - `supabase/28_solicitudes_y_vales_salida.sql`
-   - `supabase/29_devoluciones_consumo_conciliacion.sql`
-   - `supabase/30_ajustes_y_traslados.sql`
-   - `supabase/31_presupuesto_y_ampliaciones.sql`
-   - `supabase/32_documentos_y_alertas_vencimiento.sql`
+   - `supabase/sql/23_auditoria_eventos.sql`
+   - `supabase/sql/24_roles_plantillas_y_pendientes.sql`
+   - `supabase/sql/25_tareas_avance_y_cronograma.sql`
+   - `supabase/sql/26_alertas_sistema.sql`
+   - `supabase/sql/27_compras_con_comprobante.sql`
+   - `supabase/sql/28_solicitudes_y_vales_salida.sql`
+   - `supabase/sql/29_devoluciones_consumo_conciliacion.sql`
+   - `supabase/sql/30_ajustes_y_traslados.sql`
+   - `supabase/sql/31_presupuesto_y_ampliaciones.sql`
+   - `supabase/sql/32_documentos_y_alertas_vencimiento.sql`
+

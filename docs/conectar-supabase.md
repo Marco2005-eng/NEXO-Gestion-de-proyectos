@@ -9,7 +9,7 @@ Usa un proyecto nuevo para esta instalación inicial.
 ## 2. Crear las tablas
 
 Abre SQL Editor, crea una consulta, pega TODO el contenido de
-`supabase/01_instalar_nexo.sql` y ejecuta Run con el rol postgres.
+`supabase/sql/01_instalar_nexo.sql` y ejecuta Run con el rol postgres.
 
 El archivo incluye tablas, relaciones, índices, catálogos, triggers, permisos,
 políticas RLS, vistas para reportes y el bucket privado `project-files`.
@@ -28,13 +28,13 @@ sin reconciliar antes el historial de migraciones.
 En Authentication > Users crea un usuario con correo y contraseña. Confirma su
 correo mediante la opción del dashboard o el flujo de confirmación disponible.
 
-Abre `supabase/02_crear_administrador.sql`, reemplaza
+Abre `supabase/sql/02_crear_administrador.sql`, reemplaza
 `CAMBIAR_POR_TU_CORREO` y, si deseas, el nombre y slug de la organización.
 Ejecuta el archivo en SQL Editor como postgres. Creará la organización, sus
 siete roles, permisos y la asignación de administrador. Puede repetirse para el
 mismo usuario y slug sin crear otra organización.
 
-Ejecuta `supabase/03_verificar_instalacion.sql` para revisar tablas, RLS,
+Ejecuta `supabase/sql/03_verificar_instalacion.sql` para revisar tablas, RLS,
 bucket y roles. Estas consultas no sustituyen pruebas de acceso con varios usuarios.
 
 ## 4. Conectar la web
@@ -75,3 +75,4 @@ preparación. La comprobación real de PostgreSQL y de permisos se realiza despu
 de ejecutar los scripts en tu proyecto.
 
 Referencia: https://supabase.com/docs/guides/getting-started/quickstarts/nextjs
+

@@ -1,7 +1,7 @@
 'use server';
 import { revalidatePath } from 'next/cache';
 import { requireUser } from '@/features/auth/application/session';
-import { loadWorkspace } from '@/features/workspace/infrastructure/load-workspace';
+import { loadShellContext } from '@/features/workspace/infrastructure/load-workspace';
 import { hasGrant } from '@/features/workspace/domain/types';
 import { createAdminClient } from '@/lib/supabase/admin';
 import type { MutationResult } from '@/features/workspace/application/actions';
@@ -18,7 +18,7 @@ export async function organizationCommand(command: string, payload: Record<strin
 export async function registerUser(form: FormData): Promise<MutationResult> {
   const { user, client } = await requireUser();
   const organizationId = String(form.get('organization_id') ?? '');
-  const workspace = await loadWorkspace();
+  const workspace = await loadShellContext();
   const organizationInvite = hasGrant(workspace.grants, 'user.invite', organizationId);
   const requestedProject = workspace.projects.find(p => p.id === form.get('project_id') && p.organization_id === organizationId);
   const projectInvite = !!requestedProject && hasGrant(workspace.grants, 'user.invite', organizationId, String(requestedProject.id), requestedProject.area_id as string | null) && hasGrant(workspace.grants, 'project.manage', organizationId, String(requestedProject.id), requestedProject.area_id as string | null);

@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+﻿import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
@@ -31,8 +31,8 @@ test('roles-templates: 5 plantillas predefinidas y control de modulo de material
       'supabase/migrations/20261010040000_personal_profile.sql',
       'supabase/migrations/20261011000000_task_update_policy.sql',
       'supabase/migrations/20261011010000_platform_organizations.sql',
-      'supabase/23_auditoria_eventos.sql',
-      'supabase/24_roles_plantillas_y_pendientes.sql',
+      'supabase/migrations/20261104000000_audit_events.sql',
+      'supabase/migrations/20261104010000_roles_plantillas_y_pendientes.sql',
     ]) {
       await db.exec(sql(file));
     }
@@ -90,3 +90,4 @@ test('roles-templates: 5 plantillas predefinidas y control de modulo de material
     await db.close();
   }
 });
+

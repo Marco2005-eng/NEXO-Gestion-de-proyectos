@@ -6,7 +6,7 @@ import {label} from '@/features/workspace/components/labels';
 import {useWorkspaceSelection} from '@/features/workspace/components/selection-provider';
 import {Dialog} from '@/features/workspace/components/dialog';
 import {hasGrant,type WorkspaceData} from '@/features/workspace/domain/types';
-import {organizationCommand, toggleMaterialsModule} from '../application/actions';
+import {organizationCommand} from '../application/actions';
 export function OrganizationManagement({data,organizationId:initialOrganizationId,system=false,users=[]}:{data:WorkspaceData;organizationId:string;system?:boolean;users?:Array<{id:string;display_name:string;email:string}>}){
  const {organizationId,setOrganizationId,ready}=useWorkspaceSelection();
  const [search,setSearch]=useState('');

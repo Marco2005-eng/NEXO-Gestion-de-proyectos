@@ -1,4 +1,4 @@
-import {test} from 'node:test';
+﻿import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {PGlite} from '@electric-sql/pglite';
@@ -27,8 +27,8 @@ test('jefe crea proyectos; administradores editan permisos con aislamiento', {ti
     await db.exec(sql('supabase/migrations/20261010040000_personal_profile.sql'));
     await db.exec(sql('supabase/migrations/20261011000000_task_update_policy.sql'));
     await db.exec(sql('supabase/migrations/20261011010000_platform_organizations.sql'));
-    await db.exec(sql('supabase/20_permisos_jefes_proyectos.sql'));
-    await db.exec(sql('supabase/20_permisos_jefes_proyectos.sql'));
+    await db.exec(sql('supabase/migrations/20261011100000_project_creation_role_permissions.sql'));
+    await db.exec(sql('supabase/migrations/20261011100000_project_creation_role_permissions.sql'));
 
  const admin='11111111-1111-4111-8111-111111111111',lead='22222222-2222-4222-8222-222222222222';
  await db.query('insert into auth.users(id,email) values($1,$2),($3,$4)',[admin,'admin@example.test',lead,'lead@example.test']);
@@ -67,3 +67,4 @@ test('jefe crea proyectos; administradores editan permisos con aislamiento', {ti
  assert.equal(hasGrant([{organizationId:org,scope:'project',projectId:project,areaId:null,codes:['project.create']}],'project.create',other),false);
  } finally {await db.close();}
 });
+

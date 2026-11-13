@@ -110,7 +110,11 @@ export async function cancelPurchaseAction(purchaseId: string, reason: string): 
   }
 }
 
-export async function uploadVoucherAction(formData: FormData): Promise<{ ok: boolean; path?: string; sha256?: string; message?: string }> {
+async function uploadBucketFile(
+  bucket: 'material-vouchers' | 'adjustment-evidence',
+  formData: FormData,
+  label: string
+): Promise<{ ok: boolean; path?: string; sha256?: string; message?: string }> {
   try {
     const { client } = await requireUser();
     const file = formData.get('file') as File | null;
@@ -121,7 +125,7 @@ export async function uploadVoucherAction(formData: FormData): Promise<{ ok: boo
     }
 
     if (file.size > 20971520) {
-      return { ok: false, message: 'El comprobante no debe superar los 20 MB.' };
+      return { ok: false, message: `${label} no debe superar los 20 MB.` };
     }
 
     const allowedMime = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
@@ -135,7 +139,7 @@ export async function uploadVoucherAction(formData: FormData): Promise<{ ok: boo
     const ext = file.name.split('.').pop() || 'pdf';
     const storagePath = `${organizationId}/${hash}.${ext}`;
 
-    const upload = await client.storage.from('material-vouchers').upload(storagePath, buffer, {
+    const upload = await client.storage.from(bucket).upload(storagePath, buffer, {
       contentType: file.type,
       upsert: true,
     });
@@ -154,20 +158,40 @@ export async function uploadVoucherAction(formData: FormData): Promise<{ ok: boo
   }
 }
 
-export async function getVoucherUrlAction(filePath: string): Promise<{ ok: boolean; url?: string; message?: string }> {
+async function getBucketSignedUrl(
+  bucket: 'material-vouchers' | 'adjustment-evidence',
+  filePath: string,
+  emptyMsg: string
+): Promise<{ ok: boolean; url?: string; message?: string }> {
   try {
     const { client } = await requireUser();
     if (!filePath) {
-      return { ok: false, message: 'Ruta de comprobante inválida.' };
+      return { ok: false, message: emptyMsg };
     }
 
-    const { data, error } = await client.storage.from('material-vouchers').createSignedUrl(filePath, 3600);
+    const { data, error } = await client.storage.from(bucket).createSignedUrl(filePath, 3600);
     if (error || !data?.signedUrl) {
       return { ok: false, message: error?.message || 'No se pudo generar el enlace de descarga.' };
     }
 
     return { ok: true, url: data.signedUrl };
   } catch (err: unknown) {
-    return { ok: false, message: err instanceof Error ? err.message : 'Error al obtener comprobante.' };
+    return { ok: false, message: err instanceof Error ? err.message : 'Error al obtener el archivo.' };
   }
+}
+
+export async function uploadVoucherAction(formData: FormData) {
+  return uploadBucketFile('material-vouchers', formData, 'El comprobante');
+}
+
+export async function getVoucherUrlAction(filePath: string) {
+  return getBucketSignedUrl('material-vouchers', filePath, 'Ruta de comprobante inválida.');
+}
+
+export async function uploadAdjustmentEvidenceAction(formData: FormData) {
+  return uploadBucketFile('adjustment-evidence', formData, 'La evidencia');
+}
+
+export async function getAdjustmentEvidenceUrlAction(filePath: string) {
+  return getBucketSignedUrl('adjustment-evidence', filePath, 'Ruta de evidencia inválida.');
 }

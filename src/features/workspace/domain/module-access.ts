@@ -10,7 +10,6 @@ const permissions: Record<string, string[]> = {
   solicitudes: ['material.request', 'material.approve', 'material.manage_stock', 'audit.view'],
   devoluciones: ['material.return_verify', 'material.manage_stock'],
   ajustes: ['material.adjust', 'material.adjust_approve', 'material.manage_stock'],
-  aprobaciones: ['approval.view', 'task.review', 'material.approve'],
   pendientes: ['task.view', 'project.view', 'task.review', 'material.approve', 'material.request'],
   documentos: ['document.view'],
   diagramas: ['diagram.view'],

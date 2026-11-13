@@ -6,6 +6,7 @@ import { signOut } from '@/features/auth/application/actions';
 import { Icon } from '@/components/shared/icon';
 import { AppearanceSettings } from '@/features/appearance/appearance-settings';
 import { NotificationsCenter } from '@/features/workspace/components/notifications-center';
+import { HelpCenterTrigger } from '@/features/help/components/help-center-modal';
 import { useWorkspaceSelection } from '@/features/workspace/components/selection-provider';
 import { canOpenModule } from '@/features/workspace/domain/module-access';
 import type { Grant, Row } from '@/features/workspace/domain/types';
@@ -132,16 +133,10 @@ export function AppShell({
       const [base, query] = targetPath.split('?');
       return currentPath === base && currentQuery.includes(query);
     }
-    if (targetPath === '/tareas') {
-      return currentPath === '/tareas' && !currentQuery.includes('vista=mias');
-    }
     return currentPath.startsWith(targetPath);
   };
 
-  const currentSectionTitle =
-    currentPath === '/tareas' && currentQuery.includes('vista=mias')
-      ? 'Mis tareas'
-      : ROUTE_TITLES[currentPath] ?? 'Espacio de trabajo';
+  const currentSectionTitle = ROUTE_TITLES[currentPath] ?? 'Espacio de trabajo';
 
   const initials = computeInitials(userName, userEmail);
   const subtitleText = userEmail || (currentOrg?.name ? String(currentOrg.name) : 'Mi cuenta');
@@ -212,15 +207,6 @@ export function AppShell({
               )}
             </Link>
 
-            <Link
-              className={isActive('/tareas?vista=mias') ? 'active' : ''}
-              aria-current={isActive('/tareas?vista=mias') ? 'page' : undefined}
-              href={href('/tareas?vista=mias')}
-              onClick={() => setOpen(false)}
-            >
-              <Icon name="tasks" size={17} />
-              <span>Mis tareas</span>
-            </Link>
           </div>
 
           {/* GRUPO 2: PROYECTOS */}
@@ -439,6 +425,7 @@ export function AppShell({
 
             <AppearanceSettings compact />
             <NotificationsCenter initial={notifications} connected={connected} />
+            <HelpCenterTrigger />
 
             {/* Menú desplegable de Mi Cuenta y Perfil estilo Facebook */}
             <div className="profile-menu-anchor" ref={profileRef}>

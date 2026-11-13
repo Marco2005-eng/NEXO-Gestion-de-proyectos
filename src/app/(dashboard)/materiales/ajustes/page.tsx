@@ -1,11 +1,11 @@
-import { loadWorkspace } from '@/features/workspace/infrastructure/load-workspace';
+import { loadAdjustmentsContext } from '@/features/workspace/infrastructure/load-workspace';
 import { AdjustmentsView } from '@/features/materials/components/adjustments-view';
 import Link from 'next/link';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AjustesPage() {
-  const data = await loadWorkspace();
+  const data = await loadAdjustmentsContext();
 
   return (
     <div className="page-content">

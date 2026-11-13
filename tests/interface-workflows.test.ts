@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+﻿import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
@@ -43,8 +43,8 @@ test('PostgreSQL: ejemplo, permisos, aprobación, reserva y entrega transacciona
     const approver='22222222-2222-4222-8222-222222222222';
     await db.query('insert into auth.users(id,email) values ($1,$2),($3,$4)',[admin,'2023100659@ucss.pe',approver,'approver@example.test']);
     await db.query("select private.bootstrap_organization('Prueba','mi-organizacion',$1)",[admin]);
-    await db.exec(sql('supabase/04_datos_ejemplo.sql'));
-    await db.exec(sql('supabase/04_datos_ejemplo.sql'));
+    await db.exec(sql('supabase/sql/04_datos_ejemplo.sql'));
+    await db.exec(sql('supabase/sql/04_datos_ejemplo.sql'));
     const projects=await db.query<{id:string;organization_id:string}>("select id,organization_id from public.projects where code='DEMO-RED-001'");
     assert.equal(projects.rows.length,1);
     const {id:project,organization_id:org}=projects.rows[0];
@@ -282,8 +282,8 @@ test('PostgreSQL: ejemplo, permisos, aprobación, reserva y entrega transacciona
 
     // SQL 15: importación, permisos por proyecto y circuito completo del pedido.
     await db.exec('reset role');await db.query("select set_config('request.jwt.claim.sub','',false)");
-    await db.exec(sql('supabase/15_materiales_excel_solicitudes.sql'));
-    await db.exec(sql('supabase/15_materiales_excel_solicitudes.sql'));
+    await db.exec(sql('supabase/migrations/20261011050000_material_import_requests.sql'));
+    await db.exec(sql('supabase/migrations/20261011050000_material_import_requests.sql'));
     await asUser(approver);
     async function importMaterials(overrides:Record<string,unknown>={}) {return db.query<{id:string}>('select public.nexo_import_materials($1::jsonb) as id',[JSON.stringify({project_id:project,mode:'initial',file_name:'materiales.xlsx',file_digest:'a'.repeat(64),rows:[{sku:'XL-CAB',name:'Cable Excel',unit:'metro',quantity:100,price:2.5,minimum:10,kind:'consumable'}],...overrides})]);}
     const batch=(await importMaterials()).rows[0].id;
@@ -336,7 +336,7 @@ test('PostgreSQL: ejemplo, permisos, aprobación, reserva y entrega transacciona
     assert.ok(batch);
     // SQL 16: tarea y responsable se guardan juntos; no se admite avance inicial.
     await db.exec('reset role');await db.query("select set_config('request.jwt.claim.sub','',false)");
-    await db.exec(sql('supabase/16_crear_tarea_con_responsable.sql'));await db.exec(sql('supabase/16_crear_tarea_con_responsable.sql'));
+    await db.exec(sql('supabase/migrations/20261011060000_assigned_task_creation.sql'));await db.exec(sql('supabase/migrations/20261011060000_assigned_task_creation.sql'));
     const assignmentPayload={project_id:project,title:'Nueva tarea asignada',description:'Instalar y probar los puntos de red.',status_code:'pending',priority_code:'high',progress:90,due_at:'2026-12-01T23:59:59-05:00',responsible_member_id:collaboratorMember,reviewer_member_id:''};
     async function saveAssigned(payload:unknown){return db.query<{id:string}>('select public.nexo_save_assigned_task($1::jsonb) as id',[JSON.stringify(payload)]);}
     await asUser(collaborator);await assert.rejects(saveAssigned(assignmentPayload),/No tienes permiso/);
@@ -382,3 +382,4 @@ test('las fechas de tareas respetan Lima y los errores indican la causa',()=>{
  assert.throws(()=>taskDueAt('2026-02-30',null),/válida/);
  assert.match(saveError({code:'42501',message:'denied'}),/permiso/);
 });
+
