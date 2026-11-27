@@ -1,0 +1,76 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync,readdirSync} from 'node:fs';
+import {PGlite} from '@electric-sql/pglite';
+import {pgcrypto} from '@electric-sql/pglite/contrib/pgcrypto';
+
+test('BD: retirar personas conserva otros proyectos e historial y protege tareas, jefes y permisos', {timeout:120000},async()=>{
+ const db=new PGlite({extensions:{pgcrypto}});
+ try{
+ await db.exec(`create role anon;create role authenticated;create role service_role;
+ create schema auth;create schema storage;
+ create table auth.users(id uuid primary key,email text,raw_user_meta_data jsonb default '{}'::jsonb);
+ create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+ grant usage on schema auth to authenticated;grant execute on function auth.uid() to authenticated;
+ create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+ create table storage.objects(id uuid default gen_random_uuid(),bucket_id text,name text,owner_id text,metadata jsonb);
+ alter table storage.objects enable row level security;grant usage on schema storage to authenticated;grant select,insert,delete on storage.objects to authenticated;
+ create function storage.foldername(text) returns text[] language sql immutable as $$select string_to_array($1,'/')$$;`);
+ for(const file of readdirSync('supabase/migrations').filter(file=>file.endsWith('.sql')).sort())await db.exec(readFileSync('supabase/migrations/'+file,'utf8'));
+ const owner='11111111-1111-4111-8111-111111111111',worker='22222222-2222-4222-8222-222222222222',other='33333333-3333-4333-8333-333333333333',leader='44444444-4444-4444-8444-444444444444';
+ await db.query('insert into auth.users(id,email) values($1,$2),($3,$4),($5,$6),($7,$8)',[owner,'owner@example.test',worker,'worker@example.test',other,'other@example.test',leader,'leader@example.test']);
+ await db.query("select private.bootstrap_organization('Retiro','retiro',$1)",[owner]);
+ const org=(await db.query<{id:string}>("select id from organizations where slug='retiro'")).rows[0].id;
+ const project=(await db.query<{id:string}>("insert into projects(organization_id,code,name) values($1,'P1','Uno') returning id",[org])).rows[0].id;
+ const another=(await db.query<{id:string}>("insert into projects(organization_id,code,name) values($1,'P2','Dos') returning id",[org])).rows[0].id;
+ const role=(await db.query<{id:string}>("select id from roles where organization_id=$1 and code='member'",[org])).rows[0].id;
+ const adminRole=(await db.query<{id:string}>("select id from roles where organization_id=$1 and code='admin'",[org])).rows[0].id;
+ const member=(await db.query<{id:string}>("insert into organization_members(organization_id,user_id) values($1,$2) returning id",[org,worker])).rows[0].id;
+ await db.query('insert into project_members(project_id,member_id) values($1,$3),($2,$3)',[project,another,member]);
+ await db.query("insert into member_role_assignments(organization_id,member_id,role_id,scope_type,project_id) values($1,$2,$3,'project',$4),($1,$2,$3,'project',$5)",[org,member,role,project,another]);
+ const futureRole=(await db.query<{id:string}>("insert into roles(organization_id,code,name) values($1,'future_helper','Apoyo futuro') returning id",[org])).rows[0].id;
+ await db.query("insert into member_role_assignments(organization_id,member_id,role_id,scope_type,project_id,valid_from) values($1,$2,$3,'project',$4,now()+interval '1 day')",[org,member,futureRole,project]);
+ const task=(await db.query<{id:string}>("insert into tasks(project_id,title,created_by,responsible_id) values($1,'Trabajo abierto',$2,$3) returning id",[project,owner,member])).rows[0].id;
+ await db.query("insert into task_assignees(task_id,member_id,assignment_type) values($1,$2,'responsible')",[task,member]);
+ await db.query("insert into task_comments(task_id,author_id,body) values($1,$2,'Historial que debe conservarse')",[task,worker]);
+ await db.query("insert into email_invitations(organization_id,project_id,role_id,email,invited_by,status) values($1,$2,$3,'worker@example.test',$4,'sent')",[org,project,role,owner]);
+ const actor=async(id:string)=>{await db.exec('reset role');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id]);await db.exec('set role authenticated');};
+ await actor(other);await assert.rejects(db.query('select nexo_remove_project_member($1,$2)',[project,member]),/permiso/);
+ await actor(owner);await assert.rejects(db.query('select nexo_remove_project_member($1,$2)',[project,member]),/tareas abiertas/);
+ await db.exec('reset role');await db.query("update tasks set status_code='cancelled' where id=$1",[task]);
+ await actor(owner);
+ const result=(await db.query<{result:{inherited_access:boolean}}>('select nexo_remove_project_member($1,$2) result',[project,member])).rows[0].result;
+ assert.equal(result.inherited_access,false);
+ await db.exec('reset role');
+ assert.equal((await db.query("select * from member_role_assignments where role_id=$1 and valid_until>now()",[futureRole])).rows.length,0,'Los roles futuros también quedan revocados');
+ await db.exec('reset role');
+ assert.equal((await db.query('select * from task_comments where task_id=$1',[task])).rows.length,1);
+ assert.equal((await db.query('select * from task_assignees where task_id=$1',[task])).rows.length,1);
+ assert.equal((await db.query('select * from organization_members where id=$1',[member])).rows.length,1);
+ assert.equal((await db.query('select * from project_members where project_id=$1 and member_id=$2 and left_at is null',[another,member])).rows.length,1);
+ assert.equal((await db.query("select * from member_role_assignments where project_id=$1 and member_id=$2 and valid_until is null",[another,member])).rows.length,1);
+ assert.equal((await db.query("select * from email_invitations where project_id=$1 and status='revoked'",[project])).rows.length,1);
+ assert.equal((await db.query("select * from audit_events where action='project.member_removed'" )).rows.length,1);
+ await db.exec('reset role');
+ const newTask=(await db.query<{id:string}>("insert into tasks(project_id,title,created_by) values($1,'Trabajo nuevo',$2) returning id",[project,owner])).rows[0].id;
+ await actor(owner);await assert.rejects(db.query("insert into task_assignees(task_id,member_id,assignment_type) values($1,$2,'reviewer')",[newTask,member]),/equipo activo/);
+ // Organization-level access survives removing the project-level membership.
+ await db.exec('reset role');
+ const inherited=(await db.query<{id:string}>('insert into organization_members(organization_id,user_id) values($1,$2) returning id',[org,other])).rows[0].id;
+ await db.query('insert into project_members(project_id,member_id) values($1,$2)',[project,inherited]);
+ await db.query("insert into member_role_assignments(organization_id,member_id,role_id,scope_type) values($1,$2,$3,'organization')",[org,inherited,adminRole]);
+ await actor(owner);assert.equal((await db.query<{result:{inherited_access:boolean}}>('select nexo_remove_project_member($1,$2) result',[project,inherited])).rows[0].result.inherited_access,true);
+ await db.exec('reset role');
+ const boss=(await db.query<{id:string}>('insert into organization_members(organization_id,user_id) values($1,$2) returning id',[org,leader])).rows[0].id;
+ await db.query('insert into project_members(project_id,member_id,is_project_manager) values($1,$2,true)',[project,boss]);
+ await actor(owner);await assert.rejects(db.query('select nexo_remove_project_member($1,$2)',[project,boss]),/último/);
+ // Recovery storage is private and rate limits are atomic in the database.
+ await assert.rejects(db.query('select nexo_claim_password_recovery($1,$2)',['a'.repeat(64),'b'.repeat(64)]),/permission denied/);
+ await assert.rejects(db.query('select * from password_recovery_tickets'),/permission denied/);
+ await db.exec('reset role');
+ assert.equal((await db.query<{ok:boolean}>('select nexo_claim_password_recovery($1,$2) ok',['a'.repeat(64),'b'.repeat(64)])).rows[0].ok,true);
+ assert.equal((await db.query<{ok:boolean}>('select nexo_claim_password_recovery($1,$2) ok',['a'.repeat(64),'b'.repeat(64)])).rows[0].ok,false);
+ await db.query("update password_recovery_attempts set created_at=now()-interval '2 minutes'");
+ assert.equal((await db.query<{ok:boolean}>('select nexo_claim_password_recovery($1,$2) ok',['a'.repeat(64),'b'.repeat(64)])).rows[0].ok,true);
+ }finally{await db.close();}
+});

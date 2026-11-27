@@ -84,3 +84,11 @@ export async function toggleMaterialsModule(organizationId: string, enabled: boo
   revalidatePath('/', 'layout');
   return { ok: true, message: enabled ? 'Módulo de materiales activado.' : 'Módulo de materiales desactivado.' };
 }
+
+export async function removeProjectMember(projectId: string, memberId: string): Promise<MutationResult> {
+  const { client } = await requireUser();
+  const { data, error } = await client.rpc('nexo_remove_project_member', { p_project_id: projectId, p_member_id: memberId });
+  if (error) return { ok: false, message: error.code === 'PGRST202' ? 'La opción para quitar personas todavía no está habilitada. Contacta al administrador.' : error.message };
+  revalidatePath('/', 'layout');
+  return { ok: true, message: data?.inherited_access ? 'Persona retirada del equipo. Conserva acceso por sus permisos generales de organización o área.' : 'Persona retirada del proyecto. Su cuenta, historial y accesos a otros proyectos se conservan.' };
+}
