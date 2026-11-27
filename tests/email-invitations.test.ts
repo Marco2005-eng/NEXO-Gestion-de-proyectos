@@ -1,0 +1,90 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { PGlite } from '@electric-sql/pglite';
+import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
+import { invitationEmail } from '../src/features/invitations/email-template';
+import { invitationInput, invitationUrl } from '../src/features/invitations/domain';
+
+test('correo formal: escapa datos, incluye alternativa de texto y conserva el enlace seguro',()=>{
+ const email=invitationEmail({name:'<script>alert(1)</script>',organization:'Equipo & obras',project:'Proyecto Norte',role:'Colaborador',inviter:'Jefe',message:'<img src=x onerror=alert(1)>',url:'https://nexo.mundosubs.net.pe/aceptar-invitacion?id=abc&version=1'});
+ assert.ok(!email.html.includes('<script>'));
+ assert.ok(!email.html.includes('<img src=x'));
+ assert.ok(email.html.includes('Equipo &amp; obras'));
+ assert.ok(email.html.includes('Aceptar invitación'));
+ assert.ok(email.text.includes('Proyecto Norte'));
+ assert.ok(email.text.includes('id=abc&version=1'));
+ assert.ok(email.html.includes('id=abc&amp;version=1'));
+});
+test('enlaces e inputs: origen fijo HTTPS, sin redirecciones abiertas ni nombres sin límites',()=>{
+ assert.throws(()=>invitationUrl('javascript:alert(1)','id',1,'hash','invite'));
+ assert.throws(()=>invitationUrl('https://user:pass@example.test','id',1,'hash','invite'));
+ assert.throws(()=>invitationUrl('https://nexo.mundosubs.net.pe/otra-ruta','id',1,'hash','invite'));
+ const url=new URL(invitationUrl('https://nexo.mundosubs.net.pe','id',2,'a&other=bad','invite'));
+ assert.equal(url.pathname,'/aceptar-invitacion');assert.equal(url.searchParams.get('other'),null);
+ const form=new FormData();form.set('project_id','11111111-1111-4111-8111-111111111111');form.set('email','  Equipo@Example.test ');
+ assert.equal(invitationInput(form).email,'equipo@example.test');
+ form.set('message','x'.repeat(1001));assert.throws(()=>invitationInput(form));
+});
+
+test('BD: las invitaciones respetan roles, correo, vencimiento, revocación y aceptación atómica', {timeout:120000}, async()=>{
+ const db=new PGlite({extensions:{pgcrypto}});
+ try {
+ await db.exec(`create role anon; create role authenticated; create role service_role;
+ create schema auth; create schema storage;
+ create table auth.users(id uuid primary key,email text,raw_user_meta_data jsonb default '{}'::jsonb);
+ create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+ grant usage on schema auth to authenticated;grant execute on function auth.uid() to authenticated;
+ create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+ create table storage.objects(id uuid default gen_random_uuid(),bucket_id text,name text,owner_id text,metadata jsonb);
+ alter table storage.objects enable row level security;
+ grant usage on schema storage to authenticated;grant select,insert,delete on storage.objects to authenticated;
+ create function storage.foldername(text) returns text[] language sql immutable as $$ select string_to_array($1,'/') $$;`);
+ for(const file of readdirSync('supabase/migrations').filter(file=>file.endsWith('.sql')).sort())await db.exec(readFileSync('supabase/migrations/'+file,'utf8'));
+ const owner='11111111-1111-4111-8111-111111111111',lead='22222222-2222-4222-8222-222222222222',recipient='33333333-3333-4333-8333-333333333333',outsider='44444444-4444-4444-8444-444444444444';
+ await db.query('insert into auth.users(id,email) values($1,$2),($3,$4),($5,$6),($7,$8)',[owner,'owner@example.test',lead,'lead@example.test',recipient,'new@example.test',outsider,'other@example.test']);
+ await db.query("select private.bootstrap_organization('Invitaciones','invitaciones',$1)",[owner]);
+ const org=(await db.query<{id:string}>("select id from organizations where slug='invitaciones'")).rows[0].id;
+ const project=(await db.query<{id:string}>("insert into projects(organization_id,code,name) values($1,'INV','Proyecto invitado') returning id",[org])).rows[0].id;
+ const another=(await db.query<{id:string}>("insert into projects(organization_id,code,name) values($1,'OTHER','Otro proyecto') returning id",[org])).rows[0].id;
+ const pmRole=(await db.query<{id:string}>("select id from roles where organization_id=$1 and code='project_manager'",[org])).rows[0].id;
+ const leadMember=(await db.query<{id:string}>("insert into organization_members(organization_id,user_id) values($1,$2) returning id",[org,lead])).rows[0].id;
+ await db.query("insert into member_role_assignments(organization_id,member_id,role_id,scope_type,project_id) values($1,$2,$3,'project',$4)",[org,leadMember,pmRole,project]);
+ await db.query("insert into role_permissions(role_id,permission_id) select $1,id from permissions where code='user.invite' on conflict do nothing",[pmRole]);
+ const actor=async(id:string)=>{await db.exec('reset role');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id]);await db.exec('set role authenticated');};
+ const prepare=async(p=project,email='new@example.test',role='member')=>(await db.query<{inv:{id:string;version:number}}>('select to_jsonb(nexo_prepare_email_invitation($1,$2,$3)) inv',[p,email,role])).rows[0].inv;
+ await actor(lead);
+ await assert.rejects(prepare(another),/permiso/);
+ await assert.rejects(prepare(project,'new@example.test','admin'),/permiso/);
+ const invitation=await prepare();
+ await assert.rejects(prepare(),/minuto/);
+ await actor(recipient);
+ assert.equal((await db.query('select * from email_invitations')).rows.length,0,'El destinatario no consulta invitaciones ajenas');
+ await assert.rejects(db.query("update email_invitations set status='accepted'"),/permission denied/);
+ await db.exec('reset role');
+ assert.equal((await db.query('select * from organization_members where user_id=$1',[recipient])).rows.length,0,'Enviar no crea membresía');
+ await db.query("update email_invitations set status='sent',auth_user_id=$2 where id=$1",[invitation.id,recipient]);
+ await actor(outsider);
+ await assert.rejects(db.query('select nexo_accept_email_invitation($1,1)',[invitation.id]),/no corresponde/);
+ await actor(recipient);
+ await assert.rejects(db.query('select nexo_accept_email_invitation($1,2)',[invitation.id]),/reemplazada/);
+ await db.exec('reset role');await db.query("update email_invitations set expires_at=now()-interval '1 second' where id=$1",[invitation.id]);
+ await actor(recipient);await assert.rejects(db.query('select nexo_accept_email_invitation($1,1)',[invitation.id]),/venció/);
+ await db.exec('reset role');await db.query("update email_invitations set expires_at=now()+interval '1 hour' where id=$1",[invitation.id]);
+ await actor(recipient);await db.query('select nexo_accept_email_invitation($1,1)',[invitation.id]);
+ await db.query('select nexo_accept_email_invitation($1,1)',[invitation.id]);
+ await db.exec('reset role');
+ const assignments=await db.query<{scope_type:string;project_id:string}>('select a.scope_type,a.project_id from member_role_assignments a join organization_members m on m.id=a.member_id where m.user_id=$1',[recipient]);
+ assert.equal(assignments.rows.length,1,'Aceptar dos veces no duplica roles');assert.equal(assignments.rows[0].scope_type,'project');assert.equal(assignments.rows[0].project_id,project);
+ await actor(lead);
+ const revoked=await prepare(project,'other@example.test');
+ await db.query('select nexo_revoke_email_invitation($1)',[revoked.id]);
+ await db.exec('reset role');await db.query('update email_invitations set auth_user_id=$2 where id=$1',[revoked.id,outsider]);
+ await actor(outsider);await assert.rejects(db.query('select nexo_accept_email_invitation($1,1)',[revoked.id]),/canceló/);
+ // A fresh invitation must also recheck its sender's current permissions.
+ await actor(lead);const stale=await prepare(project,'stale@example.test');
+ await db.exec('reset role');await db.query("update email_invitations set status='sent',auth_user_id=$2,email='other@example.test' where id=$1",[stale.id,outsider]);
+ await db.query('delete from member_role_assignments where member_id=$1',[leadMember]);
+ await actor(outsider);await assert.rejects(db.query('select nexo_accept_email_invitation($1,1)',[stale.id]),/remitente/);
+ }finally{await db.close();}
+});

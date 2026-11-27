@@ -34,3 +34,5 @@
 @media(max-width:640px){.workflow-next-body{align-items:stretch;flex-direction:column;padding:16px}.workflow-next-body>.button{width:100%;justify-content:center}.workflow-steps{gap:10px;padding:12px}.workflow-steps li{font-size:12px;min-width:130px;flex-basis:40%}.workflow-filter>button{min-height:44px}.request-next-compact{min-width:155px}.task-workflow .button{min-height:44px}.workflow-options{padding:14px 12px}}
 
 @media(max-width:640px){.detail-body .request-items-table{min-width:0;table-layout:fixed;width:100%}.detail-body .request-items-table th,.detail-body .request-items-table td{padding:10px 6px;font-size:11px;white-space:normal;overflow-wrap:anywhere}.detail-body .request-items-table th:first-child{width:40%}}
+
+.invitation-list{margin-top:24px}.invitation-access{display:grid;gap:14px;padding:18px;margin:0 0 24px;background:var(--bg);border-radius:10px}.invitation-access dt{font-size:12px;color:var(--muted)}.invitation-access dd{margin:4px 0 0;font-weight:600;overflow-wrap:anywhere}.invitation-fields{border:0;margin:0;padding:0;min-width:0}.email-invitations fieldset:disabled{opacity:.65}
