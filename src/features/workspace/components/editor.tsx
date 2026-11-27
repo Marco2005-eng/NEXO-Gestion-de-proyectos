@@ -130,7 +130,7 @@ export function Editor({
   );
 
   return (
-    <Dialog title={title} onClose={onClose} wide={['request.create', 'task.save', 'project.save'].includes(kind)}>
+    <Dialog title={title} onClose={()=>{if(!busy)onClose();}} wide={['request.create', 'task.save', 'project.save'].includes(kind)}>
       <form
         className="editor-form"
         onSubmit={async e => {
@@ -163,8 +163,8 @@ export function Editor({
               <div className="form-section-header full">
                 <span className="request-step">01</span>
                 <div>
-                  <h3>Identificación y clasificación</h3>
-                  <p>Define el código único, nombre comercial, área responsable y estado operativo.</p>
+                  <h3>Datos del proyecto</h3>
+                  <p>Indica cómo se llama el proyecto y quién lo organiza.</p>
                 </div>
               </div>
               {input('code', 'Código del proyecto', 'text', true, {
@@ -183,12 +183,12 @@ export function Editor({
               />
               {select(
                 'status_code',
-                'Estado operativo',
+                'Estado',
                 ['draft', 'planning', 'active', 'on_hold', 'completed', 'cancelled'],
                 'planning'
               )}
 
-              <div className="form-section-header full">
+              <details className="workflow-options full"><summary>Fechas y presupuesto (opcional)</summary><div className="form-grid">              <div className="form-section-header full">
                 <span className="request-step">02</span>
                 <div>
                   <h3>Cronograma y presupuesto</h3>
@@ -210,7 +210,7 @@ export function Editor({
                     String(row.id),
                     row.area_id as string | null
                   ),
-              })}
+              })}</div></details>
             </>
           )}
 
@@ -220,7 +220,7 @@ export function Editor({
                 <span className="request-step">01</span>
                 <div>
                   <h3>Definición de la tarea</h3>
-                  <p>Vincula la actividad a un proyecto y establece su prioridad y fecha compromiso.</p>
+                  <p>Elige el proyecto, describe el trabajo y asigna un responsable.</p>
                 </div>
               </div>
               {projectSelect}
@@ -254,24 +254,8 @@ export function Editor({
                 </span>
                 <input type="date" required name="due_at" defaultValue={taskDay(row?.due_at)} />
               </label>
-              <label>
-                <span>Avance validado (%)</span>
-                <input
-                  name="progress"
-                  type="number"
-                  min={0}
-                  max={taskStatus === 'completed' ? 100 : 99}
-                  step={1}
-                  value={taskStatus === 'completed' ? '100' : taskProgress}
-                  readOnly
-                  onChange={e => setTaskProgress(e.target.value)}
-                />
-                <small className="form-help">
-                  {row
-                    ? 'El avance se actualiza al aprobar entregas con evidencias.'
-                    : 'Comienza en 0% y se valida mediante evidencias.'}
-                </small>
-              </label>
+              <input type="hidden" name="progress" value={taskProgress}/>
+              <p className="form-help full">Avance aprobado: {taskProgress}%. Se actualiza al aprobar entregas, sin editarlo a mano.</p>
             </>
           )}
 
@@ -339,7 +323,7 @@ export function Editor({
                   <span className="request-step">01</span>
                   <div>
                     <h3 id="request-info-title">Datos de la solicitud</h3>
-                    <p>Define el proyecto, la fecha requerida en obra y la justificación técnica del pedido.</p>
+                    <p>Elige para qué proyecto necesitas materiales y cuándo los necesitas.</p>
                   </div>
                 </div>
                 <div className="request-context-grid">
@@ -358,7 +342,7 @@ export function Editor({
                   </label>
                   <label className="request-justification-field">
                     <span>
-                      Justificación técnica <span className="required">*</span>
+                      ¿Para qué los necesitas? <span className="required">*</span>
                     </span>
                     <textarea
                       name="justification"
@@ -410,7 +394,7 @@ export function Editor({
             Cancelar
           </button>
           <button className="button primary" disabled={busy}>
-            {busy ? 'Guardando…' : kind === 'request.create' ? 'Guardar borrador' : 'Guardar cambios'}
+            {busy ? 'Guardando…' : kind === 'request.create' ? 'Guardar borrador' : row ? 'Guardar cambios' : kind === 'task.save' ? 'Crear tarea' : kind === 'project.save' ? 'Crear proyecto' : 'Guardar'}
             <Icon name="check" size={17} />
           </button>
         </div>

@@ -2,7 +2,7 @@ import 'server-only';
 import { cache } from 'react';
 import { requireUser } from '@/features/auth/application/session';
 import { getSupabaseConfig } from '@/lib/supabase/config';
-import { mergeLiveNotifications } from '../domain/notifications';
+import { workspaceQueryKeys, type WorkspaceModule } from '../domain/load-plan';
 import type { WorkspaceData, Row, Grant } from '../domain/types';
 
 function formatEmailToName(email?: string | null): string {
@@ -158,22 +158,16 @@ async function fetchShellContext(): Promise<WorkspaceData> {
     assignmentsRes,
     rolePermsRes,
     permsRes,
-    notifRes,
-    pendingRes,
-    alertsRes,
   ] = await Promise.all([
     client.rpc('nexo_is_platform_admin'),
     client.from('organizations').select('id,name,currency_code,materials_enabled').limit(200),
-    client.from('projects').select('id,organization_id,area_id,name').is('deleted_at', null).limit(500),
+    client.from('projects').select('id,organization_id,area_id,code,name,description,status_code,priority_code,planned_start_date,planned_end_date,budget,created_by').is('deleted_at', null).limit(500),
     client.from('organization_members').select('id,organization_id,user_id,status,job_title').eq('user_id', user.id).eq('status', 'active').limit(200),
     client.from('profiles').select('id,display_name,first_name,last_name').eq('id', user.id).limit(1),
-    client.from('roles').select('id,organization_id,code,name,is_system,is_active').limit(500),
-    client.from('member_role_assignments').select('organization_id,member_id,role_id,scope_type,project_id,area_id,valid_from,valid_until').limit(1000),
+    client.from('roles').select('id,organization_id,code,name,description,is_system,is_active').limit(500),
+    client.from('member_role_assignments').select('*').limit(2000),
     client.from('role_permissions').select('role_id,permission_id').limit(2000),
-    client.from('permissions').select('id,code').limit(500),
-    client.from('notifications').select('id,organization_id,title,body,action_url,read_at,created_at').order('created_at', { ascending: false }).limit(100),
-    client.rpc('get_my_pending_actions'),
-    client.rpc('get_system_alerts'),
+    client.from('permissions').select('id,code,name,module,description').limit(500),
   ]);
 
   const organizations = (orgsRes.data ?? []) as Row[];
@@ -183,8 +177,6 @@ async function fetchShellContext(): Promise<WorkspaceData> {
   const rolePermissions = (rolePermsRes.data ?? []) as Row[];
   const permissions = (permsRes.data ?? []) as Row[];
   const profile = ((profileRes.data ?? []) as Row[])[0];
-  const pendingActions = (pendingRes.data ?? []) as Row[];
-  const systemAlerts = (alertsRes.data ?? []) as Row[];
   const platformAdmin = Boolean(platform.data);
 
   return {
@@ -206,9 +198,7 @@ async function fetchShellContext(): Promise<WorkspaceData> {
     roleAssignments: assignments,
     rolePermissions,
     permissions,
-    pendingActions,
-    systemAlerts,
-    notifications: mergeLiveNotifications((notifRes.data ?? []) as Row[], pendingActions, systemAlerts),
+    errors: [platform, orgsRes, projectsRes, membersRes, profileRes, rolesRes, assignmentsRes, rolePermsRes, permsRes].some(response => response.error) ? ['shell'] : [],
     grants: computeUserGrants({
       userId: user.id,
       platformAdmin,
@@ -222,7 +212,7 @@ async function fetchShellContext(): Promise<WorkspaceData> {
   };
 }
 
-async function fetchWorkspace(): Promise<WorkspaceData> {
+async function fetchWorkspace(module: WorkspaceModule = 'all'): Promise<WorkspaceData> {
   const empty = createEmptyWorkspace();
 
   if (!getSupabaseConfig()) return empty;
@@ -281,7 +271,6 @@ async function fetchWorkspace(): Promise<WorkspaceData> {
     ],
     summaries: ['project_progress_summary', '*'],
     roles: ['roles', 'id,organization_id,code,name,description,is_system,is_active'],
-    notifications: ['notifications', '*'],
     materialPurchases: ['material_purchases', '*'],
     materialPurchaseItems: ['material_purchase_items', '*'],
     adjustments: ['inventory_adjustments', '*'],
@@ -290,38 +279,15 @@ async function fetchWorkspace(): Promise<WorkspaceData> {
     transferItems: ['warehouse_transfer_items', '*'],
   } as const;
 
-  const result: WorkspaceData = {
-    ...empty,
-    connected: true,
-    userId: user.id,
-    userEmail: user.email ?? '',
-    userName: buildBestDisplayName(
-      undefined,
-      user.user_metadata as Record<string, unknown> | undefined,
-      user.email
-    ),
-  };
-
-  const [
-    platform,
-    reviewers,
-    pending,
-    alerts,
-    assignments,
-    rolePermissions,
-    permissions,
-  ] = await Promise.all([
-    client.rpc('nexo_is_platform_admin'),
-    client.rpc('nexo_task_reviewers'),
-    client.rpc('get_my_pending_actions'),
-    client.rpc('get_system_alerts'),
-    client.from('member_role_assignments').select('*').limit(2000),
-    client.from('role_permissions').select('role_id,permission_id').limit(2000),
-    client.from('permissions').select('id,code,name,module,description').limit(500),
-    ...Object.entries(queries).map(async ([key, [table, columns]]) => {
+  // Share authentication and grants with the layout for this request only.
+  const shellPromise = loadShellContext();
+  const result = createEmptyWorkspace();
+  const selected = new Set(workspaceQueryKeys(module, Object.keys(queries)));
+  const [, reviewers] = await Promise.all([
+    shellPromise,
+    selected.has('taskSubmissions') ? client.rpc('nexo_task_reviewers') : Promise.resolve({ data: [], error: null }),
+    ...Object.entries(queries).filter(([key]) => selected.has(key)).map(async ([key, [table, columns]]) => {
       let query = client.from(table).select(columns).limit(500);
-      if (table === 'notifications')
-        query = query.order('created_at', { ascending: false }).limit(100);
       if (table === 'material_purchases')
         query = query.order('created_at', { ascending: false }).limit(500);
       if (table === 'material_deliveries')
@@ -420,10 +386,14 @@ async function fetchWorkspace(): Promise<WorkspaceData> {
     }),
   ]);
 
-  result.platformAdmin = Boolean(platform.data);
+  const shell = await shellPromise;
+  const queryErrors = result.errors;
+  for (const [key, value] of Object.entries(shell)) {
+    if (!selected.has(key)) (result as unknown as Record<string, unknown>)[key] = value;
+  }
+  result.errors = [...shell.errors, ...queryErrors];
   result.taskReviewers = reviewers.data ?? [];
-  result.pendingActions = (pending.data ?? []) as Row[];
-  result.systemAlerts = (alerts.data ?? []) as Row[];
+  if (reviewers.error) result.errors.push('taskReviewers');
 
   // Enriquecer perfiles con nombre completo si tienen first_name + last_name
   result.profiles = result.profiles.map(p => {
@@ -445,30 +415,7 @@ async function fetchWorkspace(): Promise<WorkspaceData> {
     user.email
   );
 
-  result.notifications = mergeLiveNotifications(
-    result.notifications,
-    result.pendingActions,
-    result.systemAlerts
-  );
-
-  if (assignments.error || rolePermissions.error || permissions.error)
-    result.errors.push('permissions');
-  result.permissions = permissions.data ?? [];
-  result.rolePermissions = rolePermissions.data ?? [];
-  result.roleAssignments = assignments.data ?? [];
-
-  result.grants = computeUserGrants({
-    userId: user.id,
-    platformAdmin: result.platformAdmin,
-    organizations: result.organizations,
-    members: result.members,
-    roles: result.roles,
-    assignments: result.roleAssignments,
-    rolePermissions: result.rolePermissions,
-    permissions: result.permissions,
-  });
-
-  await Promise.all(
+  if (module === 'administracion' || module === 'all') await Promise.all(
     result.organizations.map(async organization => {
       const { data: members, error } = await client.rpc('nexo_list_members', {
         p_organization_id: organization.id,
@@ -543,10 +490,11 @@ async function fetchSystemContext(): Promise<WorkspaceData & { platformUsers: Ar
 }
 
 async function fetchScheduleContext(): Promise<WorkspaceData> {
-  const shell = await loadShellContext();
-  if (!shell.connected) return shell;
+  if (!getSupabaseConfig()) return createEmptyWorkspace();
+  const shellPromise = loadShellContext();
   const { client } = await requireUser();
-  const [projectsRes, tasksRes, membersRes, profilesRes] = await Promise.all([
+  const [shell, projectsRes, tasksRes, membersRes, profilesRes] = await Promise.all([
+    shellPromise,
     client
       .from('projects')
       .select('id,organization_id,area_id,code,name,status_code,planned_start_date,planned_end_date')
@@ -574,10 +522,11 @@ async function fetchScheduleContext(): Promise<WorkspaceData> {
 }
 
 async function fetchPurchasesContext(): Promise<WorkspaceData> {
-  const shell = await loadShellContext();
-  if (!shell.connected) return shell;
+  if (!getSupabaseConfig()) return createEmptyWorkspace();
+  const shellPromise = loadShellContext();
   const { client } = await requireUser();
-  const [materialsRes, warehousesRes, purchasesRes, purchaseItemsRes] = await Promise.all([
+  const [shell, materialsRes, warehousesRes, purchasesRes, purchaseItemsRes] = await Promise.all([
+    shellPromise,
     client.from('materials').select('id,organization_id,sku,name,unit_of_measure,material_kind,minimum_stock,standard_cost').is('deleted_at', null).order('id').limit(2000),
     client.from('warehouses').select('*').order('id').limit(500),
     client.from('material_purchases').select('*').order('created_at', { ascending: false }).limit(500),
@@ -594,10 +543,11 @@ async function fetchPurchasesContext(): Promise<WorkspaceData> {
 }
 
 async function fetchReturnsContext(): Promise<WorkspaceData> {
-  const shell = await loadShellContext();
-  if (!shell.connected) return shell;
+  if (!getSupabaseConfig()) return createEmptyWorkspace();
+  const shellPromise = loadShellContext();
   const { client } = await requireUser();
-  const [materialsRes, warehousesRes, requestsRes, returnsRes, returnItemsRes, membersRes, profilesRes] = await Promise.all([
+  const [shell, materialsRes, warehousesRes, requestsRes, returnsRes, returnItemsRes, membersRes, profilesRes] = await Promise.all([
+    shellPromise,
     client.from('materials').select('id,organization_id,sku,name,unit_of_measure,material_kind,minimum_stock,standard_cost').is('deleted_at', null).order('id').limit(2000),
     client.from('warehouses').select('*').order('id').limit(500),
     client.from('material_requests').select('id,organization_id,project_id,task_id,request_number,status_code').is('deleted_at', null).limit(500),
@@ -620,10 +570,11 @@ async function fetchReturnsContext(): Promise<WorkspaceData> {
 }
 
 async function fetchAdjustmentsContext(): Promise<WorkspaceData> {
-  const shell = await loadShellContext();
-  if (!shell.connected) return shell;
+  if (!getSupabaseConfig()) return createEmptyWorkspace();
+  const shellPromise = loadShellContext();
   const { client } = await requireUser();
-  const [materialsRes, warehousesRes, inventoryRes, adjustmentsRes, adjustmentItemsRes, transfersRes, transferItemsRes, membersRes, profilesRes] = await Promise.all([
+  const [shell, materialsRes, warehousesRes, inventoryRes, adjustmentsRes, adjustmentItemsRes, transfersRes, transferItemsRes, membersRes, profilesRes] = await Promise.all([
+    shellPromise,
     client.from('materials').select('id,organization_id,sku,name,unit_of_measure,material_kind,minimum_stock,standard_cost').is('deleted_at', null).order('id').limit(2000),
     client.from('warehouses').select('*').order('id').limit(500),
     client.from('inventory_availability').select('*').order('material_id').order('warehouse_id').limit(2000),

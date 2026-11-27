@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { signOut } from '@/features/auth/application/actions';
@@ -73,6 +73,8 @@ export function AppShell({
   pendingCount = 0,
   alertCount = 0,
 }: AppShellProps) {
+  const [counts, setCounts] = useState({ pendingCount, alertCount });
+  const updateCounts = useCallback((next: { pendingCount: number; alertCount: number }) => setCounts(next), []);
   const [open, setOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const profileRef = useRef<HTMLDivElement | null>(null);
@@ -202,8 +204,8 @@ export function AppShell({
                 <Icon name="approvals" size={17} />
                 <span>Mis pendientes</span>
               </span>
-              {pendingCount > 0 && (
-                <span className="nav-badge nav-badge-accent">{pendingCount}</span>
+              {counts.pendingCount > 0 && (
+                <span className="nav-badge nav-badge-accent">{counts.pendingCount}</span>
               )}
             </Link>
 
@@ -253,7 +255,7 @@ export function AppShell({
                 <Icon name="bell" size={17} />
                 <span>Alertas</span>
               </span>
-              {alertCount > 0 && <span className="nav-badge nav-badge-warning">{alertCount}</span>}
+              {counts.alertCount > 0 && <span className="nav-badge nav-badge-warning">{counts.alertCount}</span>}
             </Link>
 
             {(preview || platformAdmin || canOpenModule(grants, 'reportes', organizationId)) && (
@@ -424,7 +426,7 @@ export function AppShell({
             </div>
 
             <AppearanceSettings compact />
-            <NotificationsCenter initial={notifications} connected={connected} />
+            <NotificationsCenter initial={notifications} connected={connected} onCounts={updateCounts} />
             <HelpCenterTrigger />
 
             {/* Menú desplegable de Mi Cuenta y Perfil estilo Facebook */}

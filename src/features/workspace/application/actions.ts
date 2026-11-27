@@ -88,7 +88,7 @@ export async function mutateWorkspace(kind: string, payload: Record<string, unkn
       revalidatePath('/', 'layout');
       return { ok: true, message: 'Operación registrada correctamente.' };
     }
-    const data = await loadWorkspace();
+    const data = await loadWorkspace(kind === 'task.save' ? 'tareas' : kind === 'diagram.save' ? 'diagramas' : 'proyectos');
     const organizationId = text(payload, 'organization_id', true);
     const project = data.projects.find(p => p.id === payload.project_id);
     const currentProject = data.projects.find(p => p.id === payload.id);

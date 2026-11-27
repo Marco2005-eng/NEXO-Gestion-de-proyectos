@@ -57,7 +57,7 @@ export function MaterialEntry({
 
   return (
     <Dialog
-      title={editing ? 'Actualizar ficha de material' : 'Registrar compra o material en almacén'}
+      title={editing ? 'Actualizar ficha de material' : 'Cargar stock inicial'}
       wide
       onClose={() => {
         if (!busy) onClose();
@@ -180,13 +180,8 @@ export function MaterialEntry({
                 </select>
               </label>
 
-              <label className="full">
-                <span>Tipo de ingreso</span>
-                <select name="operation" defaultValue="purchase">
-                  <option value="purchase">Compra nueva — suma stock y registra inversión en presupuesto</option>
-                  <option value="initial">Existencias iniciales — registra inventario inicial</option>
-                </select>
-              </label>
+              <input type="hidden" name="operation" value="initial"/>
+              <p className="form-help full">Carga las existencias con las que empieza el almacén. Las compras nuevas se registran desde Compras.</p>
             </>
           )}
 
@@ -381,7 +376,7 @@ export function MaterialEntry({
           <p className="form-help full">
             {editing
               ? 'El cambio de nombre, stock mínimo y precio estándar queda registrado en auditoría con tu motivo y referencia. El código SKU, unidad y clasificación se conservan para proteger el Kardex.'
-              : 'El importe de esta operación se imputa al presupuesto del proyecto seleccionado. Para compras formales con verificación documental (SoD), utiliza el módulo Compras.'}
+              : 'Esta carga registra existencias iniciales. Para ingresar materiales de una compra, usa Compras y adjunta el comprobante.'}
           </p>
 
           {error && (
@@ -396,7 +391,7 @@ export function MaterialEntry({
             Cancelar
           </button>
           <button className="button primary" disabled={busy || !project || !data.connected}>
-            {busy ? 'Guardando…' : editing ? 'Guardar cambios' : 'Registrar ingreso'}
+            {busy ? 'Guardando…' : editing ? 'Guardar cambios' : 'Guardar stock inicial'}
             <Icon name="check" size={17} />
           </button>
         </div>

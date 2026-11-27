@@ -1,12 +1,13 @@
 'use client';
 import {useState} from 'react';
-import type {Row,WorkspaceData} from '@/features/workspace/domain/types';
+import {hasGrant,type Row,type WorkspaceData} from '@/features/workspace/domain/types';
 import {mutateWorkspace} from '@/features/workspace/application/actions';
 import {Dialog} from '@/features/workspace/components/dialog';
 import {date,label} from '@/features/workspace/components/labels';
 import {Icon} from '@/components/shared/icon';
 import {DeliveryVoucherModal} from './delivery-voucher-modal';
 import {ReturnVoucherModal} from './return-voucher-modal';
+import {itemAccounting} from '../domain/request-guidance';
 export type RequestFlowMode='deliver'|'receive'|'return'|'usage'|'cancel'|'close';
 const titles:Record<RequestFlowMode,string>={
  deliver:'Registrar entrega de materiales',receive:'Confirmar recepción',return:'Registrar devolución',
@@ -15,8 +16,8 @@ const titles:Record<RequestFlowMode,string>={
 const hints:Record<RequestFlowMode,string>={
  deliver:'Puedes entregar solo una parte de lo reservado. Al guardar se genera un código de 6 dígitos que el solicitante usará para confirmar la recepción.',
  receive:'Confirma la entrega con el código que te compartió el almacén. La solicitud no se marca como recibida hasta confirmar todas las entregas.',
- return:'Solo las devoluciones en buen estado vuelven al stock. Los materiales dañados, perdidos o en mantenimiento quedan registrados sin reponer existencias.',
- usage:'Registra cuánto se usó y cuánto queda de cada material. Si queda material prestable, regístralo como devolución.',
+ return:'Devuelve herramientas o materiales sobrantes. Almacén comprueba la cantidad y el estado antes de reponer existencias.',
+ usage:'Ingresa solo la cantidad usada; el sobrante se calcula automáticamente. Las herramientas se registran como devolución.',
  cancel:'La cancelación conserva el historial, libera las reservas de stock y cierra las aprobaciones pendientes.',
  close:'El cierre finaliza la solicitud después de registrar el consumo o la devolución. Ya no admitirá más movimientos.',
 };
@@ -31,21 +32,23 @@ export function RequestFlow({mode,request,data,connected,onClose,onSaved}:{mode:
   const balance=data.requestBalances.find(row=>row.request_item_id===item.id);
   const material=data.materials.find(row=>row.id===item.material_id);
   const delivered=num(item.quantity_delivered);
-  const returned=balance?num(balance.quantity_returned):data.returnItems.filter(row=>row.request_item_id===item.id).reduce((sum,row)=>sum+num(row.quantity),0);
-  const used=balance?num(balance.quantity_used):data.usageReportItems.filter(row=>row.request_item_id===item.id).reduce((sum,row)=>sum+num(row.quantity_used),0);
+  const accounting=itemAccounting(item,data);
+  const returned=accounting.returned;
+  const used=accounting.used;
   const confirmed=balance?num(balance.quantity_confirmed):data.deliveryItems.filter(row=>row.request_item_id===item.id&&data.deliveries.some(delivery=>delivery.id===row.delivery_id&&delivery.confirmed_at)).reduce((sum,row)=>sum+num(row.quantity),0);
-  const kind=String(material?.material_kind??balance?.material_kind??'');
-  const pendingReturn=kind==='returnable'?Math.max(delivered-returned,0):0;
-  return {item,name:String(material?.name??balance?.material_name??'Material'),sku:String(material?.sku??balance?.sku??''),unit:String(material?.unit_of_measure??balance?.unit_of_measure??''),approved:num(item.quantity_approved??item.quantity_requested),reserved:num(item.quantity_reserved),delivered,confirmed,returned,used,pending:Math.max(delivered-returned,0),pendingReturn};
+  const pendingReturn=accounting.available;
+  return {item,name:String(material?.name??balance?.material_name??'Material'),sku:String(material?.sku??balance?.sku??''),unit:String(material?.unit_of_measure??balance?.unit_of_measure??''),approved:num(item.quantity_approved??item.quantity_requested),reserved:num(item.quantity_reserved),delivered,confirmed,returned,used,pending:accounting.available,pendingReturn};
  };
  const stats=items.map(stat);
  const deliverable=stats.filter(row=>row.reserved>0);
  const deliveryWarehouses=Array.from(new Set(deliverable.map(row=>String(row.item.preferred_warehouse_id??'')).filter(Boolean)));
  const deliveryWarehouse=deliveryWarehouses.length===0?'Sin almacén':deliveryWarehouses.length===1?String(data.warehouses.find(warehouse=>warehouse.id===deliveryWarehouses[0])?.name??'Almacén'):'Varios almacenes';
  const returnable=stats.filter(row=>row.pendingReturn>0);
- const consumable=stats.filter(row=>row.pending>0);
+ const consumable=stats.filter(row=>row.pending>0&&data.materials.find(material=>material.id===row.item.material_id)?.material_kind!=='returnable');
  const pendingDeliveries=data.deliveries.filter(delivery=>delivery.request_id===request.id&&!delivery.confirmed_at);
- const usageReport=data.usageReports.find(report=>report.request_id===request.id);
+ const reports=data.usageReports.filter(report=>report.request_id===request.id).sort((a,b)=>String(b.reported_at).localeCompare(String(a.reported_at)));
+ const usageReport=reports.find(report=>report.status==='pending_verification')??(!consumable.length?reports.find(report=>report.status==='verified'):undefined);
+ const rejectedReport=reports.find(report=>report.status==='rejected');
  const [busy,setBusy]=useState(false);const [error,setError]=useState('');
  const [deliveryQuantities,setDeliveryQuantities]=useState<Record<string,string>>(()=>Object.fromEntries(deliverable.map(row=>[String(row.item.id),String(row.reserved)])));
  const [returnableDueDates,setReturnableDueDates]=useState<Record<string,string>>({});
@@ -56,9 +59,12 @@ export function RequestFlow({mode,request,data,connected,onClose,onSaved}:{mode:
  const [showRejectUsageModal,setShowRejectUsageModal]=useState(false);
  const [regeneratedCode,setRegeneratedCode]=useState<string|null>(null);
  const unjustifiedDiff = stats.reduce((sum, row) => sum + Math.max(0, row.delivered - (row.used + row.returned)), 0);
- const isAdmin = data.platformAdmin || data.grants.some(g => g.codes.includes('organization.manage'));
- const currentMember = data.members.find(m => m.user_id === data.userId);
- const canVerifyUsage = Boolean(usageReport && usageReport.reported_by_member_id !== currentMember?.id && (data.platformAdmin || data.grants.some(g => g.codes.includes('task.review') || g.codes.includes('material.approve') || g.codes.includes('project.manage') || g.codes.includes('organization.manage'))));
+ const project=data.projects.find(project=>project.id===request.project_id);
+ const allowed=(code:string)=>Boolean(data.platformAdmin||hasGrant(data.grants,code,String(request.organization_id),String(request.project_id),project?.area_id as string|null));
+ const isAdmin=allowed('organization.manage');
+ const currentMember=data.members.find(member=>member.user_id===data.userId&&member.organization_id===request.organization_id&&member.status==='active');
+ const canVerifyUsage=Boolean(usageReport&&(data.platformAdmin||usageReport.reported_by_member_id!==currentMember?.id)&&['task.review','material.approve','project.manage','organization.manage'].some(allowed));
+ const pendingVerification=reports.some(report=>report.status==='pending_verification')||data.returns.some(ret=>ret.request_id===request.id&&ret.status==='registered');
  const [deliveryId,setDeliveryId]=useState(String(pendingDeliveries[0]?.id??''));const [code,setCode]=useState('');
  const [returnQuantities,setReturnQuantities]=useState<Record<string,string>>({});const [conditions,setConditions]=useState<Record<string,string>>({});
  const [usageQuantities,setUsageQuantities]=useState<Record<string,string>>(()=>Object.fromEntries(consumable.map(row=>[String(row.item.id),'0'])));
@@ -72,7 +78,7 @@ export function RequestFlow({mode,request,data,connected,onClose,onSaved}:{mode:
  const deliveryPendingLines=deliverable.filter(row=>deliverNow(row)<row.reserved).length;
  function setDeliveryAll(value:'full'|'clear'){setDeliveryQuantities(Object.fromEntries(deliverable.map(row=>[String(row.item.id),value==='full'?String(row.reserved):''])));}
  function changeUsed(id:string,value:string,pending:number){setUsageQuantities({...usageQuantities,[id]:value});setRemainingQuantities({...remainingQuantities,[id]:String(Math.max(pending-num(value),0))});}
- function changeRemaining(id:string,value:string,pending:number){setRemainingQuantities({...remainingQuantities,[id]:value});setUsageQuantities({...usageQuantities,[id]:String(Math.max(pending-num(value),0))});}
+
  function previewBlocked(){if(connected)return false;setError('Esta es una vista previa. Inicia sesión para registrar movimientos reales.');return true;}
  async function copyCode(value:string){try{await navigator.clipboard.writeText(value);setCopied(true);}catch{setError('No se pudo copiar el código. Selecciónalo manualmente.');}}
  async function submitDeliver(event:React.FormEvent<HTMLFormElement>){
@@ -168,6 +174,7 @@ export function RequestFlow({mode,request,data,connected,onClose,onSaved}:{mode:
  }
  async function submitClose(event:React.FormEvent<HTMLFormElement>){
   event.preventDefault();if(previewBlocked())return;setError('');
+  if(pendingVerification){setError('Primero debe verificarse el consumo o la devolución pendiente.');return;}
   const justification = String(new FormData(event.currentTarget).get('justification')??'');
   if(unjustifiedDiff>0&&justification.trim().length<10){
     setError('Para cerrar una solicitud con diferencias se requiere una justificación de al menos 10 caracteres.');
@@ -286,7 +293,7 @@ export function RequestFlow({mode,request,data,connected,onClose,onSaved}:{mode:
     <div className="notice" style={{background:'#dcfce7',color:'#15803d',borderColor:'#86efac'}}>
      <strong>Devolución registrada correctamente</strong>
      <p>Vale generado: <strong>{String(lastReturn.voucher_number)}</strong></p>
-     <p style={{margin:'6px 0 0'}}>El material quedará en espera de verificación física en almacén.</p>
+     <p style={{margin:'6px 0 0'}}>{lastReturn.status==='verified'?'Almacén verificó esta devolución y registró las cantidades recibidas.':'La devolución espera la comprobación de cantidades y estado en almacén.'}</p>
      <div style={{marginTop:12,display:'flex',gap:8}}>
       <button type="button" className="button primary small" onClick={()=>setShowReturnModal(true)}>
        <Icon name="check" size={14}/> Ver e Imprimir Vale
@@ -298,7 +305,7 @@ export function RequestFlow({mode,request,data,connected,onClose,onSaved}:{mode:
     </div>
    ):<form onSubmit={submitReturn}>
     <div className="table-wrap"><table><thead><tr><th>Material</th><th>Entregado</th><th>Devuelto</th><th>Pendiente</th><th>Devolver</th><th>Condición</th></tr></thead><tbody>{returnable.map(row=><tr key={String(row.item.id)}><td>{row.name}<small className="table-subtitle">{row.sku}</small></td><td>{quantity(row.delivered)} {row.unit}</td><td>{quantity(row.returned)}</td><td>{quantity(row.pendingReturn)}</td><td><input aria-label={'Cantidad a devolver de '+row.name} type="number" min="0" max={row.pendingReturn} step="0.0001" value={returnQuantities[String(row.item.id)]??''} onChange={event=>setReturnQuantities({...returnQuantities,[String(row.item.id)]:event.target.value})}/></td><td><select aria-label={'Condición de '+row.name} value={conditions[String(row.item.id)]??'good'} onChange={event=>setConditions({...conditions,[String(row.item.id)]:event.target.value})}><option value="good">Buen estado (vuelve a stock)</option><option value="damaged">Dañado</option><option value="lost">Perdido</option><option value="maintenance_required">Requiere mantenimiento</option></select></td></tr>)}</tbody></table></div>
-    {!returnable.length&&<p className="notice">No hay materiales prestables pendientes de devolución.</p>}
+    {!returnable.length&&<p className="notice">No hay materiales pendientes de devolver.</p>}
     <label>Nota de devolución<textarea name="notes" rows={2} maxLength={1000} placeholder="Observaciones (opcional)"/></label>
     {footer('Cancelar','Registrar devolución',!returnable.length)}
    </form>)}
@@ -316,7 +323,7 @@ export function RequestFlow({mode,request,data,connected,onClose,onSaved}:{mode:
      {canVerifyUsage&&usageReport.status==='pending_verification'&&(
       <div style={{marginTop:12,display:'flex',gap:8}}>
        <button type="button" className="button primary small" disabled={busy} onClick={()=>handleVerifyUsage('verified')}>
-        <Icon name="check" size={14}/> Aprobar Consumo
+        <Icon name="check" size={14}/> Aprobar consumo
        </button>
        <button type="button" className="button secondary small" style={{color:'#b91c1c'}} disabled={busy} onClick={()=>setShowRejectUsageModal(true)}>
         Rechazar
@@ -327,7 +334,8 @@ export function RequestFlow({mode,request,data,connected,onClose,onSaved}:{mode:
     <div className="table-wrap"><table><thead><tr><th>Material</th><th>Usado</th><th>Sobrante</th></tr></thead><tbody>{data.usageReportItems.filter(item=>item.usage_report_id===usageReport.id).map(item=>{const row=stats.find(value=>String(value.item.id)===String(item.request_item_id));return <tr key={String(item.id)}><td>{row?.name??'Material'}</td><td>{quantity(item.quantity_used)}</td><td>{quantity(item.quantity_remaining)}</td></tr>;})}</tbody></table></div>
     {footer('Cerrar','')}
    </>:<form onSubmit={submitUsage}>
-    <div className="table-wrap"><table><thead><tr><th>Material</th><th>Entregado</th><th>Ya devuelto</th><th>Disponible</th><th>Usado</th><th>Sobrante</th></tr></thead><tbody>{consumable.map(row=><tr key={String(row.item.id)}><td>{row.name}<small className="table-subtitle">{row.sku}</small></td><td>{quantity(row.delivered)} {row.unit}</td><td>{quantity(row.returned)}</td><td>{quantity(row.pending)}</td><td><input aria-label={'Cantidad usada de '+row.name} type="number" min="0" max={row.pending} step="0.0001" value={usageQuantities[String(row.item.id)]??'0'} onChange={event=>changeUsed(String(row.item.id),event.target.value,row.pending)}/></td><td><input aria-label={'Cantidad sobrante de '+row.name} type="number" min="0" max={row.pending} step="0.0001" value={remainingQuantities[String(row.item.id)]??'0'} onChange={event=>changeRemaining(String(row.item.id),event.target.value,row.pending)}/></td></tr>)}</tbody></table></div>
+    {rejectedReport&&<p className="notice">Corrige el reporte anterior: {rejectedReport.rejection_reason}</p>}
+    <div className="table-wrap"><table><thead><tr><th>Material</th><th>Entregado</th><th>Ya devuelto</th><th>Disponible</th><th>Usado</th><th>Sobrante</th></tr></thead><tbody>{consumable.map(row=><tr key={String(row.item.id)}><td>{row.name}<small className="table-subtitle">{row.sku}</small></td><td>{quantity(row.delivered)} {row.unit}</td><td>{quantity(row.returned)}</td><td>{quantity(row.pending)}</td><td><input aria-label={'Cantidad usada de '+row.name} type="number" min="0" max={row.pending} step="0.0001" value={usageQuantities[String(row.item.id)]??'0'} onChange={event=>changeUsed(String(row.item.id),event.target.value,row.pending)}/></td><td><output aria-label={'Sobrante de '+row.name}>{quantity(remainingQuantities[String(row.item.id)]??row.pending)} {row.unit}</output></td></tr>)}</tbody></table></div>
     {!consumable.length&&<p className="notice">No hay materiales disponibles para reportar consumo.</p>}
     <label>Resumen del consumo<textarea name="summary" rows={3} minLength={5} maxLength={2000} required placeholder="¿En qué se usaron los materiales?"/></label>
     {footer('Cancelar','Reportar consumo',!consumable.length)}
@@ -386,10 +394,11 @@ export function RequestFlow({mode,request,data,connected,onClose,onSaved}:{mode:
      )
     ):(
      <p className="notice" style={{background:'#dcfce7',color:'#15803d',borderColor:'#86efac'}}>
-      Conciliación en cero: Todo el material entregado ha sido verificado como consumido o devuelto debidamente.
+      Las cantidades de uso y devolución cuadran con lo entregado. Comprueba que no existan verificaciones pendientes.
      </p>
     )}
-    {footer('Volver','Cerrar solicitud',unjustifiedDiff>0&&!isAdmin)}
+    {pendingVerification&&<p className="notice">Primero debe verificarse el consumo o la devolución pendiente.</p>}
+    {footer('Volver','Cerrar pedido',pendingVerification||(unjustifiedDiff>0&&!isAdmin))}
    </form>}
   </div>
   {showVoucherModal&&(

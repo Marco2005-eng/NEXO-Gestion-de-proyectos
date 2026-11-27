@@ -26,7 +26,9 @@ export async function readNotifications() {
   return {
     items: combined,
     count: unreadCount,
-    error: !!list.error,
+    pendingCount: (pendingRes.data ?? []).length,
+    alertCount: (alertsRes.data ?? []).length,
+    error: !!(list.error || pendingRes.error || alertsRes.error),
   };
 }
 

@@ -46,9 +46,11 @@ function getNotificationIcon(n: Row): { icon: string; tone: string } {
 export function NotificationsCenter({
   initial,
   connected,
+  onCounts,
 }: {
   initial: Row[];
   connected: boolean;
+  onCounts?: (counts: { pendingCount: number; alertCount: number }) => void;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -70,12 +72,13 @@ export function NotificationsCenter({
         const data = await readNotifications();
         if (!data.error) {
           setItems(data.items);
+          onCounts?.({ pendingCount: data.pendingCount, alertCount: data.alertCount });
         }
       } catch {
         // Conserva el último estado si hay corte momentáneo
       }
     });
-  }, [connected]);
+  }, [connected, onCounts]);
 
   // Refrescar automáticamente en montaje, cada 15s, al recuperar foco y por Realtime
   useEffect(() => {
