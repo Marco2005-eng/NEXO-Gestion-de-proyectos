@@ -105,6 +105,7 @@ export function Workspace({data,module='resumen'}:{data:WorkspaceData;module?:st
   function openFlow(mode:RequestFlowMode,row:Row){setDetail(null);setFlow({mode,row});}
   function requestAction(action:RequestAction|'details', row:Row) {
     if(action==='details'){setDetail(row);return;}
+    if(action==='regenerate_code'){openFlow('codes',row);return;}
     if(action==='edit'){setEditor({kind:'request.create',row});setDetail(null);return;}
     setCommandError('');
     if(action==='submit'||action==='reserve'){setDetail(null);setCommand({kind:'request.'+action,row});return;}

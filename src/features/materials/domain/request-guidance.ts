@@ -1,7 +1,7 @@
 import { hasGrant, type Row, type WorkspaceData } from '@/features/workspace/domain/types';
 
 export const requestStages = ['Pedido', 'Aprobación', 'Entrega y recepción', 'Uso y devolución', 'Cierre'] as const;
-export type RequestAction = 'edit' | 'submit' | 'approve' | 'correct' | 'reject' | 'reserve' | 'deliver' | 'receive' | 'return' | 'usage' | 'returns' | 'close' | 'cancel';
+export type RequestAction = 'edit' | 'submit' | 'approve' | 'correct' | 'reject' | 'reserve' | 'deliver' | 'receive' | 'regenerate_code' | 'return' | 'usage' | 'returns' | 'close' | 'cancel';
 export type SuggestedAction = { id: RequestAction; label: string };
 
 export function requestStage(status: unknown): number {
@@ -81,6 +81,7 @@ export function requestGuidance(request: Row, data: WorkspaceData) {
       }
     }
   }
+  if (pendingDeliveries && manage) add('regenerate_code', 'Gestionar código de entrega');
   if ((owner && ['draft', 'needs_changes', 'pending'].includes(status)) || ((manage || approve) && ['approved', 'reserved', 'partially_delivered'].includes(status))) add('cancel', 'Cancelar pedido');
   return { stage: actions.some(action => action.id === 'close') && !available ? 4 : requestStage(status), terminal, message, actions };
 }

@@ -152,18 +152,33 @@ test('fase 6: devoluciones, consumo, conciliación y cierre de solicitudes', { t
     const cabItem = (await db.query<{ id: string }>('select id from material_request_items where request_id=$1 and material_id=$2', [reqId, cabId])).rows[0].id;
     const talItem = (await db.query<{ id: string }>('select id from material_request_items where request_id=$1 and material_id=$2', [reqId, talId])).rows[0].id;
 
+    const returnDueDate = await scalar<string>("select (current_date + 7)::text");
     const deliveryRes = await flow('deliver', {
       request_id: reqId,
       items: [
         { request_item_id: cabItem, quantity: 10 },
-        { request_item_id: talItem, quantity: 2, returnable_due_date: '2026-11-20' }
+        { request_item_id: talItem, quantity: 2, returnable_due_date: returnDueDate }
       ]
     });
     assert.match(String(deliveryRes.voucher_number), /^VS-2026-\d{6}$/);
 
-    // Confirmación de recepción por solicitante
+    // Un código vencido se recupera sin repetir la salida ni modificar el stock.
+    await db.exec('reset role');
+    await db.query("update material_deliveries set code_expires_at=now()-interval '1 minute', confirmation_code_hash=encode(extensions.digest('000000','sha256'),'hex') where id=$1", [deliveryRes.delivery_id]);
     await actor(requester);
-    await flow('receive', { request_id: reqId, delivery_id: deliveryRes.delivery_id, code: deliveryRes.code });
+    await assert.rejects(flow('receive', { request_id: reqId, delivery_id: deliveryRes.delivery_id, code: '000000' }), /caducado/);
+    await assert.rejects(flow('regenerate_code', { request_id: reqId, delivery_id: deliveryRes.delivery_id }), /Solo el almacenero o administrador/);
+    await actor(warehouseKeeper);
+    const stockBeforeRenewal = await scalar<number>('select on_hand from material_stock where material_id=$1 and warehouse_id=$2', [talId, warehouseId]);
+    const renewed = await flow('regenerate_code', { request_id: reqId, delivery_id: deliveryRes.delivery_id });
+    assert.match(String(renewed.code), /^[0-9]{6}$/);
+    assert.ok(Date.parse(String(renewed.expires_at)) > Date.now());
+    assert.equal(await scalar<number>('select code_attempts from material_deliveries where id=$1', [deliveryRes.delivery_id]), 0);
+    assert.equal(await scalar<number>('select count(*)::int from material_deliveries where request_id=$1', [reqId]), 1);
+    assert.equal(await scalar<number>('select on_hand from material_stock where material_id=$1 and warehouse_id=$2', [talId, warehouseId]), stockBeforeRenewal);
+    await actor(requester);
+    await assert.rejects(flow('receive', { request_id: reqId, delivery_id: deliveryRes.delivery_id, code: '000000' }), /incorrecto/);
+    await flow('receive', { request_id: reqId, delivery_id: deliveryRes.delivery_id, code: renewed.code });
     assert.equal(await scalar<string>('select status_code from material_requests where id=$1', [reqId]), 'received');
 
     // -------------------------------------------------------------------------

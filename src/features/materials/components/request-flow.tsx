@@ -8,12 +8,15 @@ import {Icon} from '@/components/shared/icon';
 import {DeliveryVoucherModal} from './delivery-voucher-modal';
 import {ReturnVoucherModal} from './return-voucher-modal';
 import {itemAccounting} from '../domain/request-guidance';
-export type RequestFlowMode='deliver'|'receive'|'return'|'usage'|'cancel'|'close';
+import {deliveryCodeStatus} from '../domain/delivery-code';
+export type RequestFlowMode='codes'|'deliver'|'receive'|'return'|'usage'|'cancel'|'close';
 const titles:Record<RequestFlowMode,string>={
+ codes:'Gestionar código de entrega',
  deliver:'Registrar entrega de materiales',receive:'Confirmar recepción',return:'Registrar devolución',
  usage:'Reportar consumo',cancel:'Cancelar solicitud',close:'Cerrar solicitud',
 };
 const hints:Record<RequestFlowMode,string>={
+ codes:'Genera un nuevo código para una entrega pendiente. El código anterior dejará de funcionar; la salida registrada y las existencias se conservan.',
  deliver:'Puedes entregar solo una parte de lo reservado. Al guardar se genera un código de 6 dígitos que el solicitante usará para confirmar la recepción.',
  receive:'Confirma la entrega con el código que te compartió el almacén. La solicitud no se marca como recibida hasta confirmar todas las entregas.',
  return:'Devuelve herramientas o materiales sobrantes. Almacén comprueba la cantidad y el estado antes de reponer existencias.',
@@ -57,7 +60,7 @@ export function RequestFlow({mode,request,data,connected,onClose,onSaved}:{mode:
  const [lastReturn,setLastReturn]=useState<Row|null>(null);
  const [rejectionReason,setRejectionReason]=useState('');
  const [showRejectUsageModal,setShowRejectUsageModal]=useState(false);
- const [regeneratedCode,setRegeneratedCode]=useState<string|null>(null);
+ const [renewedCodes,setRenewedCodes]=useState<Record<string,{code:string;expiresAt:string}>>({});
  const unjustifiedDiff = stats.reduce((sum, row) => sum + Math.max(0, row.delivered - (row.used + row.returned)), 0);
  const project=data.projects.find(project=>project.id===request.project_id);
  const allowed=(code:string)=>Boolean(data.platformAdmin||hasGrant(data.grants,code,String(request.organization_id),String(request.project_id),project?.area_id as string|null));
@@ -70,7 +73,11 @@ export function RequestFlow({mode,request,data,connected,onClose,onSaved}:{mode:
  const [usageQuantities,setUsageQuantities]=useState<Record<string,string>>(()=>Object.fromEntries(consumable.map(row=>[String(row.item.id),'0'])));
  const [remainingQuantities,setRemainingQuantities]=useState<Record<string,string>>(()=>Object.fromEntries(consumable.map(row=>[String(row.item.id),String(row.pending)])));
  const [delivered,setDelivered]=useState<{code:string;number:string;status:string;deliveryId?:string}|null>(null);const [copied,setCopied]=useState(false);
- const selectedDelivery=pendingDeliveries.find(delivery=>String(delivery.id)===deliveryId)??pendingDeliveries[0];
+ const originalDelivery=pendingDeliveries.find(delivery=>String(delivery.id)===deliveryId)??pendingDeliveries[0];
+ const regenerated=originalDelivery?renewedCodes[String(originalDelivery.id)]:undefined;
+ const selectedDelivery=originalDelivery&&regenerated?{...originalDelivery,requires_confirmation_code:true,code_expires_at:regenerated.expiresAt,code_attempts:0}:originalDelivery;
+ const codeStatus=deliveryCodeStatus(selectedDelivery);
+ const canRegenerate=allowed('material.manage_stock')||isAdmin;
  const selectedItems=selectedDelivery?data.deliveryItems.filter(item=>item.delivery_id===selectedDelivery.id):[];
  const deliverNow=(row:Stats)=>Math.min(Math.max(num(deliveryQuantities[String(row.item.id)]),0),row.reserved);
  const deliverySelected=deliverable.filter(row=>deliverNow(row)>0);
@@ -113,7 +120,8 @@ export function RequestFlow({mode,request,data,connected,onClose,onSaved}:{mode:
   finally{setBusy(false);}
  }
  async function submitReceive(event:React.FormEvent<HTMLFormElement>){
-  event.preventDefault();if(previewBlocked())return;setError('');if(!selectedDelivery){setError('No hay entregas pendientes de confirmación.');return;}
+  event.preventDefault();if(mode!=='receive'||busy||previewBlocked())return;setError('');if(!selectedDelivery){setError('No hay entregas pendientes de confirmación.');return;}
+  if(deliveryCodeStatus(selectedDelivery).blocked){setError('El código está vencido o bloqueado. Solicita al almacén un nuevo código para esta entrega.');return;}
   if(selectedDelivery.requires_confirmation_code&&!/^\d{6}$/.test(code.trim())){setError('Ingresa el código de 6 dígitos que te compartió el almacén.');return;}
   setBusy(true);
   try{const result=await mutateWorkspace('request.receive',{id:request.id,delivery_id:String(selectedDelivery.id),code:code.trim()||null});if(!result.ok){setError(result.message);return;}onSaved(result.message);onClose();}
@@ -162,12 +170,17 @@ export function RequestFlow({mode,request,data,connected,onClose,onSaved}:{mode:
   finally{setBusy(false);}
  }
  async function handleRegenerateCode(){
-  if(!selectedDelivery)return;
+  if(previewBlocked()||!selectedDelivery||!canRegenerate)return;
+  const renewedDeliveryId=String(selectedDelivery.id);
   setBusy(true);setError('');
   try{
-   const result=await mutateWorkspace('request.regenerate_code',{delivery_id:String(selectedDelivery.id)});
+   const result=await mutateWorkspace('request.regenerate_code',{request_id:String(request.id),delivery_id:renewedDeliveryId});
    if(!result.ok){setError(result.message);return;}
-   setRegeneratedCode(String(result.data?.code??''));
+   const nextCode=String(result.data?.code??'');
+   const expiresAt=String(result.data?.expires_at??'');
+   if(!/^\d{6}$/.test(nextCode)||!Number.isFinite(Date.parse(expiresAt))){setError('No se pudo obtener el nuevo código. Vuelve a generarlo.');return;}
+   setRenewedCodes(current=>({...current,[renewedDeliveryId]:{code:nextCode,expiresAt}}));
+   setCode('');
    onSaved(result.message);
   }catch{setError('No se pudo regenerar el código.');}
   finally{setBusy(false);}
@@ -280,12 +293,12 @@ export function RequestFlow({mode,request,data,connected,onClose,onSaved}:{mode:
      </div>
     </div>
    </form>)}
-   {mode==='receive'&&<form onSubmit={submitReceive}>
+   {(mode==='receive'||mode==='codes')&&<form onSubmit={submitReceive}>
     {!pendingDeliveries.length?<p className="notice">No hay entregas pendientes de confirmación.</p>:<>
-     <label>Entrega por confirmar<select value={selectedDelivery?String(selectedDelivery.id):''} onChange={event=>{setDeliveryId(event.target.value);setCode('');}}>{pendingDeliveries.map(delivery=><option key={String(delivery.id)} value={String(delivery.id)}>{String(delivery.delivery_number)} · {date(delivery.delivered_at)}</option>)}</select></label>
-     {selectedDelivery&&<div className="notice"><strong>{String(selectedDelivery.voucher_number||selectedDelivery.delivery_number)}</strong><p>Entregada el {date(selectedDelivery.delivered_at)}.</p>{Number(selectedDelivery.code_attempts)>0&&<p className="notice" style={{margin:'6px 0'}}>Intentos fallidos: {String(selectedDelivery.code_attempts)} de 5</p>}{Number(selectedDelivery.code_attempts)>=5&&<p className="form-error" role="alert">Código bloqueado por exceso de intentos fallidos (5). Solicita al almacén la regeneración del código.</p>}<ul>{selectedItems.map(item=>{const row=stats.find(value=>String(value.item.id)===String(item.request_item_id));return <li key={String(item.id)}>{row?.name??'Material'}: {quantity(item.quantity)} {row?.unit??''}</li>;})}</ul>{(data.platformAdmin||data.grants.some(g=>g.codes.includes('material.manage_stock')))&&<div style={{marginTop:'8px'}}><button type="button" className="button secondary small" disabled={busy} onClick={handleRegenerateCode}><Icon name="clock" size={14}/>Regenerar código</button></div>}{regeneratedCode&&<div className="notice" style={{marginTop:'8px'}}><strong>Nuevo código generado:</strong> <span style={{fontSize:'18px',letterSpacing:'2px',fontFamily:'monospace'}}>{regeneratedCode}</span><p style={{margin:0}}><small>Comparte este código con el solicitante (válido por 72 horas).</small></p></div>}</div>}
-     {selectedDelivery?.requires_confirmation_code?<label>Código de confirmación<input value={code} onChange={event=>setCode(event.target.value.replace(/\D/g,'').slice(0,6))} inputMode="numeric" pattern="[0-9]{6}" maxLength={6} placeholder="6 dígitos" required autoComplete="one-time-code"/><small className="form-help">Pídelo a quien te entregó los materiales. Es obligatorio.</small></label>:<p className="form-help">Esta entrega es anterior al flujo con código. Puedes confirmarla sin código.</p>}
-     {footer('Cancelar','Confirmar recepción')}
+     <label>Entrega por confirmar<select value={selectedDelivery?String(selectedDelivery.id):''} onChange={event=>{setDeliveryId(event.target.value);setCode('');setError('');}}>{pendingDeliveries.map(delivery=><option key={String(delivery.id)} value={String(delivery.id)}>{String(delivery.delivery_number)} · {date(delivery.delivered_at)}</option>)}</select></label>
+     {selectedDelivery&&<div className="notice"><strong>{String(selectedDelivery.voucher_number||selectedDelivery.delivery_number)}</strong><p>Entregada el {date(selectedDelivery.delivered_at)}.</p>{Number(selectedDelivery.code_attempts)>0&&<p className="notice" style={{margin:'6px 0'}}>Intentos fallidos: {String(selectedDelivery.code_attempts)} de 5</p>}{codeStatus.locked&&<p className="form-error" role="alert">Código bloqueado por exceso de intentos fallidos (5). Solicita al almacén la regeneración del código.</p>}{codeStatus.required&&selectedDelivery.code_expires_at&&<p>Vigencia del código: {new Date(String(selectedDelivery.code_expires_at)).toLocaleString('es-PE')}</p>}{codeStatus.expired&&<p className="form-error" role="alert">El código venció. Almacén debe generar uno nuevo para confirmar esta entrega y continuar con el uso o la devolución.</p>}<ul>{selectedItems.map(item=>{const row=stats.find(value=>String(value.item.id)===String(item.request_item_id));return <li key={String(item.id)}>{row?.name??'Material'}: {quantity(item.quantity)} {row?.unit??''}</li>;})}</ul>{canRegenerate&&<div style={{marginTop:'8px'}}><button type="button" className="button secondary small" disabled={busy} onClick={handleRegenerateCode}><Icon name="clock" size={14}/>Regenerar código</button></div>}{regenerated&&<div className="notice" style={{marginTop:'8px'}}><strong>Nuevo código generado:</strong> <span style={{fontSize:'18px',letterSpacing:'2px',fontFamily:'monospace'}}>{regenerated.code}</span><p style={{margin:0}}><small>Comparte este código con el solicitante (válido por 72 horas).</small></p></div>}</div>}
+     {mode==='receive'&&(selectedDelivery?.requires_confirmation_code?<label>Código de confirmación<input value={code} onChange={event=>setCode(event.target.value.replace(/\D/g,'').slice(0,6))} inputMode="numeric" pattern="[0-9]{6}" maxLength={6} placeholder="6 dígitos" required disabled={busy||codeStatus.blocked} autoComplete="one-time-code"/><small className="form-help">Pídelo a quien te entregó los materiales. Es obligatorio.</small></label>:<p className="form-help">Esta entrega es anterior al flujo con código. Puedes confirmarla sin código.</p>)}
+     {mode==='receive'?footer('Cancelar','Confirmar recepción',codeStatus.blocked):footer('Cerrar','')}
     </>}
     {!pendingDeliveries.length&&footer('Cerrar','')}
    </form>}

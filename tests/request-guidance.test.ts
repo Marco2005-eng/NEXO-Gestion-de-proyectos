@@ -30,7 +30,7 @@ test('partial delivery offers reception before the remaining delivery for a requ
   const data = fixture(['material.manage_stock']);
   data.deliveries = [{ id: 'delivery', request_id: 'req', confirmed_at: null }];
   data.requestItems = [{ ...item, quantity_reserved: 5 }];
-  assert.deepEqual(ids({ ...request, status_code: 'partially_delivered' }, data), ['receive', 'deliver', 'cancel']);
+  assert.deepEqual(ids({ ...request, status_code: 'partially_delivered' }, data), ['receive', 'deliver', 'regenerate_code', 'cancel']);
 });
 test('rejected consumption can be corrected and does not consume available quantities', () => {
   const data = fixture();
@@ -60,4 +60,23 @@ test('tools offer return rather than consumption, and closed requests have no mu
   data.materials[0] = { ...data.materials[0], material_kind: 'returnable' };
   assert.deepEqual(ids(request, data), ['return']);
   assert.deepEqual(ids({ ...request, status_code: 'closed' }, data), []);
+});
+
+
+test('warehouse can recover pending delivery codes without being the requester', () => {
+  const data = fixture(['material.manage_stock']);
+  data.userId = 'warehouse';
+  data.deliveries = [{ id: 'delivery', request_id: 'req', confirmed_at: null, requires_confirmation_code: true, code_expires_at: '2020-01-01' }];
+  assert.deepEqual(ids(request, data), ['regenerate_code']);
+  data.grants[0] = { ...data.grants[0], projectId: 'another-project' };
+  assert.deepEqual(ids(request, data), []);
+});
+
+test('pending reception prevents return until renewed code is confirmed', () => {
+  const data = fixture();
+  data.deliveries = [{ id: 'delivery', request_id: 'req', confirmed_at: null, requires_confirmation_code: true, code_expires_at: '2020-01-01' }];
+  assert.deepEqual(ids(request, data), ['receive']);
+  data.deliveries[0].confirmed_at = '2026-12-03';
+  assert.ok(ids(request, data).includes('return'));
+  assert.ok(!ids(request, data).includes('regenerate_code'));
 });
