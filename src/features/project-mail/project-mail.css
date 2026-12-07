@@ -1,0 +1,25 @@
+.project-mail-panel{padding:24px;display:grid;gap:18px;margin-bottom:24px}
+.project-mail-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:24px}
+.project-mail-heading h2{display:flex;align-items:center;gap:10px;margin:0 0 8px}
+.project-mail-heading h2 svg{color:var(--accent)}
+.project-mail-heading>label{display:grid;gap:8px;min-width:220px;max-width:340px;font-size:13px;color:var(--muted)}
+.project-mail-heading select{width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--subtle);color:var(--text)}
+.project-mail-explanation{display:flex;align-items:flex-start;gap:10px;color:var(--muted);font-size:13px;line-height:1.7}
+.project-mail-explanation svg{flex-shrink:0;margin-top:3px;color:var(--accent)}
+.project-mail-actions{display:flex;gap:10px;flex-wrap:wrap}
+.project-mail-history{border-top:1px solid var(--line);padding-top:18px;min-width:0}
+.project-mail-history summary{cursor:pointer;color:var(--accent);font-weight:600;line-height:1.6}
+.project-mail-history>p{margin:12px 0}
+.project-mail-history td{vertical-align:top;overflow-wrap:anywhere;max-width:500px}
+.project-mail-body{white-space:pre-wrap;line-height:1.7;margin:12px 0;color:var(--text)}
+.project-mail-compose{padding:24px 28px;display:grid;gap:20px}
+.project-mail-fields{border:0;padding:0;margin:0;min-width:0}
+.project-mail-compose textarea{resize:vertical;min-height:140px}
+.project-mail-recipient-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:20px 0 12px}
+.project-mail-recipients{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-height:260px;overflow:auto;padding:4px}
+.project-mail-recipients>label{display:flex;align-items:center;gap:10px;padding:10px;border:1px solid var(--line);border-radius:8px;cursor:pointer;min-width:0}
+.project-mail-recipients input{width:18px;height:18px;flex-shrink:0;accent-color:var(--accent)}
+.project-mail-recipients span{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+.project-mail-recipients small{color:var(--muted);font-size:12px}
+.project-mail-fields:disabled{opacity:.7}
+@media(max-width:700px){.project-mail-panel{padding:18px}.project-mail-heading{flex-direction:column;gap:16px}.project-mail-heading>label{min-width:0;max-width:none;width:100%}.project-mail-recipients{grid-template-columns:1fr}.project-mail-compose{padding:20px}.project-mail-recipient-heading{flex-wrap:wrap}}

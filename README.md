@@ -19,6 +19,8 @@ Nexo está dirigido a organizaciones que necesitan saber quién realiza cada act
 - [Documentación](#documentación)
 - [Alcance actual y siguientes pasos](#alcance-actual-y-siguientes-pasos)
 
+Los avisos urgentes, convocatorias a reuniones desde Inicio y alertas por tareas retrasadas se describen en [Avisos y alertas por correo](docs/avisos-y-alertas-correo.md). Requieren aplicar su migración y configurar el trabajador programado para activar el envío automático.
+
 ## Cómo funciona Nexo
 
 1. El **superadministrador** crea las organizaciones y designa a quienes las administran.
