@@ -388,7 +388,7 @@ test('fase 9: documentos con categoría, vencimiento, SoD, alerta document_expir
 
     // 7.1 Reporte: Cronograma y atrasos
     const reportsSource = mockData as unknown as Record<string, import('../src/features/workspace/domain/types').Row[]>;
-    const scheduleReport = buildReport('schedule_delays', reportsSource);
+    const scheduleReport = buildReport('schedule_delays', reportsSource, new Date('2026-11-01T12:00:00-05:00'));
     assert.ok(scheduleReport.length > 0, 'Debe generar filas para schedule_delays');
     const delayedProject = scheduleReport.find(r => r.cells.Elemento === 'Edificio Central');
     assert.ok(delayedProject, 'Edificio Central debe figurar en el reporte de atrasos');
@@ -398,7 +398,7 @@ test('fase 9: documentos con categoría, vencimiento, SoD, alerta document_expir
     assert.equal(overdueTask.cells.Situación, 'Vencida');
 
     // 7.2 Reporte: Carga por responsable
-    const workloadReport = buildReport('workload_assignee', reportsSource);
+    const workloadReport = buildReport('workload_assignee', reportsSource, new Date('2026-11-01T12:00:00-05:00'));
     assert.equal(workloadReport.length, 2, 'Debe generar resumen por cada responsable con tareas');
     const carlos = workloadReport.find(r => String(r.cells.Responsable).includes('Carlos'));
     assert.ok(carlos);

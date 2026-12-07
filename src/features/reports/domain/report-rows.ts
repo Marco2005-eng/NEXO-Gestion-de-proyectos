@@ -37,7 +37,7 @@ export const reportDay = (value: unknown) => {
   }).format(d);
 };
 
-export function buildReport(kind: ReportKind, data: Record<string, Row[]>): ReportRow[] {
+export function buildReport(kind: ReportKind, data: Record<string, Row[]>, now: Date = new Date()): ReportRow[] {
   const list = (key: string) => data[key] ?? [];
   const name = (key: string, id: unknown) => String(list(key).find(r => r.id === id)?.name ?? 'Sin asignar');
   const project = (id: unknown) => name('projects', id);
@@ -51,7 +51,7 @@ export function buildReport(kind: ReportKind, data: Record<string, Row[]>): Repo
     return String(prof?.display_name ?? prof?.email ?? (member?.job_title ? `Colaborador (${member.job_title})` : 'Usuario'));
   };
 
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = reportDay(now.toISOString());
 
   // 1. Inversión y compras (Preservado)
   if (kind === 'investment') {
@@ -186,7 +186,7 @@ export function buildReport(kind: ReportKind, data: Record<string, Row[]>): Repo
       .map(t => {
         const due = reportDay(t.due_date ?? t.due_at);
         const isOverdue = due && due < todayIso;
-        const nextWeek = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+        const nextWeek = reportDay(new Date(now.getTime() + 7 * 86400000).toISOString());
         const isDueSoon = !isOverdue && due && due <= nextWeek;
         const situation = isOverdue ? 'Vencida' : isDueSoon ? 'Por vencer' : 'En plazo';
         return {

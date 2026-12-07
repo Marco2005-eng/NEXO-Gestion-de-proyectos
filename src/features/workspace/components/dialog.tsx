@@ -1,5 +1,6 @@
 'use client';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Icon } from '@/components/shared/icon';
 
 export function Dialog({
@@ -7,25 +8,34 @@ export function Dialog({
   children,
   onClose,
   wide = false,
+  className = '',
+  printable = false,
   closeOnBackdrop = false,
 }: {
   title: string;
   children: React.ReactNode;
   onClose: () => void;
   wide?: boolean;
+  className?: string;
+  printable?: boolean;
   closeOnBackdrop?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const [portalHost, setPortalHost] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    if (printable) setPortalHost(document.body);
+  }, [printable]);
 
   useEffect(() => {
+    if (printable && !portalHost) return;
     const element = ref.current;
     element?.showModal();
     return () => element?.close();
-  }, []);
+  }, [printable, portalHost]);
 
-  return (
+  const content = (
     <dialog
-      className={'dialog ' + (wide ? 'dialog-wide' : '')}
+      className={'dialog ' + (wide ? 'dialog-wide ' : '') + className + (printable ? ' print-document-dialog' : '')}
       ref={ref}
       onCancel={e => {
         e.preventDefault();
@@ -56,4 +66,5 @@ export function Dialog({
       {children}
     </dialog>
   );
+  return printable ? (portalHost ? createPortal(content, portalHost) : null) : content;
 }

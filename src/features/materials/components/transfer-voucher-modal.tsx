@@ -133,7 +133,7 @@ export function TransferVoucherModal({
         <h4 style={{ margin: '0 0 6px', fontSize: 13, textTransform: 'uppercase', color: 'var(--text-muted, #64748b)' }}>
           Detalle de Materiales Trasladados
         </h4>
-        <table className="voucher-table">
+        <div className="voucher-table-wrap"><table className="voucher-table">
           <thead>
             <tr>
               <th>Código / SKU</th>
@@ -172,7 +172,7 @@ export function TransferVoucherModal({
               })
             )}
           </tbody>
-        </table>
+        </table></div>
       </div>
 
       <div className="voucher-signatures">

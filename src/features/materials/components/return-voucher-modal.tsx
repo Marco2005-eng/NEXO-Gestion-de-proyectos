@@ -26,11 +26,11 @@ export function ReturnVoucherModal({
   const warehouse = data.warehouses.find((w) => w.id === returnRecord.warehouse_id);
 
   const returnedName = resolveMemberDisplayName(data, returnRecord.returned_by_member_id, 'Solicitante');
-  const verifiedName = resolveMemberDisplayName(
+  const verifiedName = returnRecord.status === 'verified' ? resolveMemberDisplayName(
     data,
     returnRecord.verified_by_member_id || returnRecord.received_by_member_id,
-    returnRecord.status === 'verified' ? 'Almacenero' : 'Pendiente de verificación'
-  );
+    'Almacenero'
+  ) : 'Pendiente de verificación';
   const items = data.returnItems.filter((i) => i.return_id === returnRecord.id);
 
   return (

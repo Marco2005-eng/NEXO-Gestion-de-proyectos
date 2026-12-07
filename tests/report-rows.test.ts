@@ -13,3 +13,23 @@ test('CSV conserva encabezados y neutraliza fórmulas de Excel',()=>{
  const csv=reportCsv([{id:'1',projectId:'p',day:'',cells:{Nombre:'=HYPERLINK("malicioso")',Detalle:'Uno, dos'}}]);
  assert.ok(csv.startsWith('\uFEFF'));assert.ok(csv.includes("'=HYPERLINK"));assert.ok(csv.includes('"Uno, dos"'));
 });
+
+
+test('reportes: vencimientos y próxima semana respetan el día de Lima', () => {
+ const data: Record<string, Row[]> = {
+  tasks: [
+   {id:'today',project_id:'p',title:'Hoy',status_code:'pending',due_date:'2026-11-01',responsible_id:'u'},
+   {id:'yesterday',project_id:'p',title:'Ayer',status_code:'pending',due_date:'2026-10-31',responsible_id:'u'},
+   {id:'week',project_id:'p',title:'En siete días',status_code:'pending',due_date:'2026-11-08',responsible_id:'u'},
+   {id:'later',project_id:'p',title:'Después',status_code:'pending',due_date:'2026-11-09',responsible_id:'u'}
+  ], members:[{id:'m',user_id:'u'}]
+ };
+ // Ya es 2 de noviembre en UTC; en Lima todavía es 1 de noviembre.
+ const now = new Date('2026-11-02T02:00:00Z');
+ const rows = buildReport('schedule_delays', data, now);
+ assert.equal(rows.find(r => r.id === 'task:today')?.cells.Situación, 'Por vencer');
+ assert.equal(rows.find(r => r.id === 'task:yesterday')?.cells.Situación, 'Vencida');
+ assert.equal(rows.find(r => r.id === 'task:week')?.cells.Situación, 'Por vencer');
+ assert.equal(rows.find(r => r.id === 'task:later')?.cells.Situación, 'En plazo');
+ assert.equal(buildReport('workload_assignee', data, now)[0].cells['Tareas vencidas'], 1);
+});

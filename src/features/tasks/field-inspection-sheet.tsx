@@ -19,14 +19,13 @@ export function FieldInspectionSheet({
   const [currentProject, setCurrentProject] = useState(projectId === 'all' ? (projects[0]?.id ? String(projects[0].id) : 'all') : projectId);
   const [evaluatorName, setEvaluatorName] = useState(data.userName || '');
   const [evaluatorRole, setEvaluatorRole] = useState('Inspector / Supervisor de Calidad');
-  const [residentName, setResidentName] = useState(() => {
-    const proj = projects.find(p => p.id === currentProject);
-    const pm = data.projectMembers.find(m => m.project_id === proj?.id && m.is_project_manager && !m.left_at);
-    if (!pm) return 'Residente de Proyecto';
-    const member = data.members.find(m => m.id === pm.member_id);
-    return String(data.profiles.find(p => p.id === member?.user_id)?.display_name ?? 'Residente de Proyecto');
-  });
-  const [inspectionDate, setInspectionDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const residentFor = (selectedProject: string) => {
+    const manager = data.projectMembers.find(m => m.project_id === selectedProject && m.is_project_manager && !m.left_at && data.members.some(member => member.id === m.member_id && member.status === 'active'));
+    const member = data.members.find(m => m.id === manager?.member_id);
+    return String(data.profiles.find(p => p.id === member?.user_id)?.display_name || 'Residente de Proyecto');
+  };
+  const [residentName, setResidentName] = useState(() => residentFor(currentProject));
+  const [inspectionDate, setInspectionDate] = useState(() => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()));
   const [frontLocation, setFrontLocation] = useState('Frente de obra / Instalaciones principales');
   const [generalObservations, setGeneralObservations] = useState('');
   const [globalVerdict, setGlobalVerdict] = useState<'conforme' | 'conforme_observaciones' | 'no_conforme'>('conforme');
@@ -79,7 +78,7 @@ export function FieldInspectionSheet({
       {/* Barra de control en pantalla (se oculta al imprimir) */}
       <div className="inspection-screen-toolbar no-print">
         <div className="toolbar-info">
-          <h3>Ficha de Cronograma e Inspección Presencial</h3>
+          <h3>Evaluación en campo</h3>
           <p className="muted">Herramienta para corroborar en sitio el avance físico de actividades y materiales.</p>
         </div>
         <div className="toolbar-actions">
@@ -110,7 +109,7 @@ export function FieldInspectionSheet({
         <div className="form-grid">
           <label>
             Proyecto a evaluar *
-            <select value={currentProject} onChange={e => setCurrentProject(e.target.value)}>
+            <select value={currentProject} onChange={e => { setCurrentProject(e.target.value); setResidentName(residentFor(e.target.value)); }}>
               {projects.map(p => (
                 <option key={String(p.id)} value={String(p.id)}>{p.name}</option>
               ))}
@@ -187,7 +186,7 @@ export function FieldInspectionSheet({
         {/* Tabla del Cronograma y Verificación */}
         <section className="sheet-section">
           <h4 className="sheet-subtitle">1. CRONOGRAMA DE TAREAS Y VERIFICACIÓN FÍSICA IN-SITU</h4>
-          <table className="sheet-table">
+          <div className="sheet-table-scroll" role="region" aria-label="Cronograma y verificación de tareas" tabIndex={0}><table className="sheet-table">
             <thead>
               <tr>
                 <th style={{ width: '40px' }}>#</th>
@@ -272,7 +271,7 @@ export function FieldInspectionSheet({
                 </tr>
               )}
             </tbody>
-          </table>
+          </table></div>
         </section>
 
         {/* Dictamen General y Observaciones */}

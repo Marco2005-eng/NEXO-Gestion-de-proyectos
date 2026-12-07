@@ -130,7 +130,7 @@ export function Editor({
   );
 
   return (
-    <Dialog title={title} onClose={()=>{if(!busy)onClose();}} wide={['request.create', 'task.save', 'project.save'].includes(kind)}>
+    <Dialog title={title} className={kind === 'request.create' ? 'request-editor-dialog' : ''} onClose={()=>{if(!busy)onClose();}} wide={['request.create', 'task.save', 'project.save'].includes(kind)}>
       <form
         className="editor-form"
         onSubmit={async e => {

@@ -138,64 +138,64 @@ export function ProjectBudget({
       {balance && (
         <>
           {/* Tarjetas de Métricas de Presupuesto (Definiciones Fase 8) */}
-          <div className="budget-metrics" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
-            <div style={{ background: 'var(--bg-muted, #f8fafc)', padding: 12, borderRadius: 6 }}>
-              <span style={{ fontSize: 11, textTransform: 'uppercase', color: '#64748b', fontWeight: 600 }}>
-                1. Autorizado (Vigente)
+          <div className="budget-metrics">
+            <div style={{ background: 'var(--subtle, #f8fafc)', padding: 12, borderRadius: 6 }}>
+              <span style={{ fontSize: 11, textTransform: 'uppercase', color: 'var(--muted)', fontWeight: 600 }}>
+                Autorizado vigente
               </span>
               <strong style={{ fontSize: 18, display: 'block', marginTop: 4 }}>
                 {balance.budget === null ? 'Sin configurar' : money(balance.budget)}
               </strong>
-              <small style={{ fontSize: 10, color: '#64748b' }}>Presupuesto del proyecto</small>
+              <small style={{ fontSize: 10, color: 'var(--muted)' }}>Presupuesto del proyecto</small>
             </div>
 
-            <div style={{ background: 'var(--bg-muted, #f8fafc)', padding: 12, borderRadius: 6 }}>
-              <span style={{ fontSize: 11, textTransform: 'uppercase', color: '#64748b', fontWeight: 600 }}>
-                2. Ejecutado
+            <div style={{ background: 'var(--subtle, #f8fafc)', padding: 12, borderRadius: 6 }}>
+              <span style={{ fontSize: 11, textTransform: 'uppercase', color: 'var(--muted)', fontWeight: 600 }}>
+                Ejecutado
               </span>
               <strong style={{ fontSize: 18, display: 'block', marginTop: 4, color: '#2563eb' }}>
                 {money(balance.spent)}
               </strong>
-              <small style={{ fontSize: 10, color: '#64748b' }}>
+              <small style={{ fontSize: 10, color: 'var(--muted)' }}>
                 {balance.missing > 0 ? `Total parcial (${balance.missing} sin valorizar)` : 'Compras aprobadas'}
               </small>
             </div>
 
-            <div style={{ background: 'var(--bg-muted, #f8fafc)', padding: 12, borderRadius: 6 }}>
-              <span style={{ fontSize: 11, textTransform: 'uppercase', color: '#64748b', fontWeight: 600 }}>
-                3. Disponible
+            <div style={{ background: 'var(--subtle, #f8fafc)', padding: 12, borderRadius: 6 }}>
+              <span style={{ fontSize: 11, textTransform: 'uppercase', color: 'var(--muted)', fontWeight: 600 }}>
+                Disponible
               </span>
               <strong
                 style={{
                   fontSize: 18,
                   display: 'block',
                   marginTop: 4,
-                  color: balance.remaining !== null && balance.remaining < 0 ? '#dc2626' : '#059669',
+                  color: balance.remaining === null ? 'var(--muted)' : balance.remaining < 0 ? '#dc2626' : '#059669',
                 }}
               >
                 {balance.remaining === null ? 'Por confirmar' : money(balance.remaining)}
               </strong>
-              <small style={{ fontSize: 10, color: '#64748b' }}>Autorizado - Ejecutado</small>
+              <small style={{ fontSize: 10, color: 'var(--muted)' }}>Autorizado - Ejecutado</small>
             </div>
 
-            <div style={{ background: 'var(--bg-muted, #f8fafc)', padding: 12, borderRadius: 6 }}>
-              <span style={{ fontSize: 11, textTransform: 'uppercase', color: '#64748b', fontWeight: 600 }}>
-                4. Comprometido (Info)
+            <div style={{ background: 'var(--subtle, #f8fafc)', padding: 12, borderRadius: 6 }}>
+              <span style={{ fontSize: 11, textTransform: 'uppercase', color: 'var(--muted)', fontWeight: 600 }}>
+                Comprometido
               </span>
               <strong style={{ fontSize: 18, display: 'block', marginTop: 4, color: '#d97706' }}>
                 {money(balance.committed ?? 0)}
               </strong>
-              <small style={{ fontSize: 10, color: '#64748b' }}>Solicitudes aprobadas por entregar</small>
+              <small style={{ fontSize: 10, color: 'var(--muted)' }}>Solicitudes aprobadas por entregar</small>
             </div>
 
-            <div style={{ background: 'var(--bg-muted, #f8fafc)', padding: 12, borderRadius: 6 }}>
-              <span style={{ fontSize: 11, textTransform: 'uppercase', color: '#64748b', fontWeight: 600 }}>
-                5. Entregado a obra (Info)
+            <div style={{ background: 'var(--subtle, #f8fafc)', padding: 12, borderRadius: 6 }}>
+              <span style={{ fontSize: 11, textTransform: 'uppercase', color: 'var(--muted)', fontWeight: 600 }}>
+                Entregado a obra
               </span>
               <strong style={{ fontSize: 18, display: 'block', marginTop: 4, color: '#7c3aed' }}>
                 {money(balance.delivered_to_site ?? 0)}
               </strong>
-              <small style={{ fontSize: 10, color: '#64748b' }}>Material entregado a tareas (no suma)</small>
+              <small style={{ fontSize: 10, color: 'var(--muted)' }}>Material entregado a tareas (no suma)</small>
             </div>
           </div>
 
@@ -230,7 +230,7 @@ export function ProjectBudget({
           )}
 
           {/* Botonera de acciones */}
-          <div className="toolbar-end budget-actions" style={{ marginTop: 16, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <div className="budget-actions">
             <button className="button secondary small" disabled={busy || loading} onClick={() => setReload((n) => n + 1)}>
               Actualizar balance
             </button>
@@ -247,27 +247,30 @@ export function ProjectBudget({
           </div>
 
           {/* Selector de Pestañas Secundarias */}
-          <div style={{ display: 'flex', gap: 8, borderBottom: '1px solid var(--border-color, #e2e8f0)', marginTop: 20, paddingBottom: 8 }}>
+          <div className="budget-tabs" role="group" aria-label="Detalle del presupuesto">
             <button
               type="button"
+              aria-pressed={activeTab === 'extensions'}
               className={`button small ${activeTab === 'extensions' ? 'primary' : 'secondary'}`}
               onClick={() => { setActiveTab('extensions'); setPage(1); }}
             >
-              Ampliaciones de Presupuesto ({requestsCount})
+              Ampliaciones ({requestsCount})
             </button>
             <button
               type="button"
+              aria-pressed={activeTab === 'history'}
               className={`button small ${activeTab === 'history' ? 'primary' : 'secondary'}`}
               onClick={() => { setActiveTab('history'); setPage(1); }}
             >
-              Historial de Cambios ({historyCount})
+              Historial ({historyCount})
             </button>
             <button
               type="button"
+              aria-pressed={activeTab === 'costs'}
               className={`button small ${activeTab === 'costs' ? 'primary' : 'secondary'}`}
               onClick={() => { setActiveTab('costs'); setPage(1); }}
             >
-              Ingresos y Costos ({costsCount})
+              Ingresos y costos ({costsCount})
             </button>
           </div>
 
@@ -302,7 +305,7 @@ export function ProjectBudget({
                               </div>
                             )}
 
-                            <div style={{ fontSize: 11, color: '#64748b', marginTop: 4 }}>
+                            <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>
                               Solicitado: {date(r.created_at)}
                               {r.decision_note && ` · Nota: ${r.decision_note}`}
                             </div>
@@ -426,13 +429,13 @@ export function ProjectBudget({
                       <tr key={String(c.id)} style={{ borderBottom: '1px solid #e2e8f0' }}>
                         <td style={{ padding: 8 }}>
                           {date(c.date)}
-                          <div style={{ fontSize: 11, color: '#64748b' }}>
+                          <div style={{ fontSize: 11, color: 'var(--muted)' }}>
                             {c.type === 'initial' ? 'Existencias iniciales' : 'Compra'} · {String(c.warehouse)}
                           </div>
                         </td>
                         <td style={{ padding: 8 }}>
                           <strong>{String(c.material)}</strong>
-                          <div style={{ fontSize: 11, color: '#64748b' }}>SKU: {String(c.sku)}</div>
+                          <div style={{ fontSize: 11, color: 'var(--muted)' }}>SKU: {String(c.sku)}</div>
                         </td>
                         <td style={{ padding: 8, textAlign: 'right' }}>
                           {String(c.quantity)} {String(c.unit)}
@@ -549,7 +552,7 @@ export function ProjectBudget({
                       placeholder="Ruta o archivo en bucket budget-support-documents (ej. cotizacion_generador.pdf)..."
                       style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid #cbd5e1', marginTop: 4 }}
                     />
-                    <small style={{ fontSize: 11, color: '#64748b' }}>
+                    <small style={{ fontSize: 11, color: 'var(--muted)' }}>
                       Las solicitudes de ampliación exigen sustento documental previo a su aprobación.
                     </small>
                   </label>
