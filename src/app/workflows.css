@@ -38,3 +38,68 @@
 .invitation-list{margin-top:24px}.invitation-access{display:grid;gap:14px;padding:18px;margin:0 0 24px;background:var(--bg);border-radius:10px}.invitation-access dt{font-size:12px;color:var(--muted)}.invitation-access dd{margin:4px 0 0;font-weight:600;overflow-wrap:anywhere}.invitation-fields{border:0;margin:0;padding:0;min-width:0}.email-invitations fieldset:disabled{opacity:.65}
 
 .password-field{display:grid;gap:9px;min-width:0}.password-input{position:relative;display:flex;align-items:center;min-width:0}.password-input input{width:100%;padding-right:48px!important}.password-input .password-toggle{position:absolute;right:4px;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:40px;height:40px;min-height:40px;margin:0;padding:0;border:0;border-radius:6px;background:transparent;color:var(--muted);box-shadow:none}.password-input .password-toggle:hover,.password-input .password-toggle[aria-pressed=true]{color:var(--accent);background:var(--accent-light)}.login form>a{font-size:14px;color:var(--accent);text-align:center;min-height:32px;line-height:1.7}.member-removal-summary{display:grid;gap:14px}.member-removal-summary p{line-height:1.7}.member-removal-summary ul{margin:0;padding-left:20px}.member-removal-summary .notice{margin:0}
+
+/* Evidencias: cámara, selección y revisión en pantallas pequeñas. */
+@media screen and (max-width:900px){
+ .mobile-menu{position:fixed;top:25px;left:16px;z-index:33;min-width:44px;min-height:44px;background:var(--surface)}
+}
+.evidence-upload{min-width:0;margin:0;padding:16px;border:1px solid var(--line);border-radius:10px;display:grid;gap:12px}
+.evidence-upload legend{padding:0 6px;font-weight:600}
+.evidence-upload-actions{display:flex;flex-wrap:wrap;gap:10px}
+.evidence-upload input[hidden]{display:none}
+.evidence-selected-list{display:grid;gap:12px;list-style:none;padding:0;margin:0}
+.evidence-selected-list li{display:flex;align-items:center;gap:12px;min-width:0}
+.evidence-selected-list li>div{display:grid;gap:5px;flex:1;min-width:0}
+.evidence-selected-list strong{font-size:14px;overflow-wrap:anywhere}
+.evidence-selected-list small{font-size:13px;color:var(--muted)}
+.evidence-thumbnail{width:64px;height:64px;flex:0 0 64px;border-radius:8px;background:var(--bg);display:grid;place-items:center;overflow:hidden;color:var(--muted)}
+.evidence-thumbnail img{width:100%;height:100%;object-fit:cover}
+.task-workflow .delivery-file-list>.button{max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:left;justify-content:flex-start}
+.evidence-dialog .dialog-head>div{min-width:0}
+.evidence-dialog .dialog-head h2{overflow-wrap:anywhere}
+.evidence-dialog .evidence-preview{padding:20px}
+.evidence-dialog .evidence-preview img,.evidence-dialog .evidence-preview video{width:100%;object-fit:contain}
+@media screen and (max-width:650px){
+ body:has(.dialog[open] .task-workflow),body:has(.evidence-dialog[open]){overflow:hidden}
+ .mobile-menu{z-index:33}
+ .topbar{height:auto;min-height:112px;padding:12px 16px 12px 62px}
+ .topbar .breadcrumbs{display:none}
+ .topbar-actions{width:100%;min-width:0;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+ .topbar-org-pill{width:100%;min-width:0}
+ .topbar-org-pill select{width:100%;max-width:100%;min-height:32px}
+ .topbar-actions .icon-button,.topbar-actions .profile-menu-trigger,.mobile-menu{min-width:44px;min-height:44px}
+ .page-content .toolbar-end{flex-wrap:wrap;gap:8px}
+ .mobile-task-table,.mobile-task-table tbody{display:block;width:100%;min-width:0}
+ .mobile-task-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .mobile-task-table tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:16px;border-bottom:1px solid var(--line)}
+ .mobile-task-table td{display:block;padding:0;border:0;white-space:normal;overflow-wrap:anywhere;min-width:0}
+ .mobile-task-table td:first-child,.mobile-task-table td:nth-child(2),.mobile-task-table td:last-child{grid-column:1/-1}
+ .mobile-task-table td:nth-child(2){font-size:13px;color:var(--muted)}
+ .mobile-task-table .table-title{white-space:normal;min-height:44px;text-align:left;font-size:16px}
+ .mobile-task-table td:last-child .button{width:100%;min-height:44px}
+ .task-workflow,.task-workflow form,.task-workflow label,.review-queue-row>div{min-width:0}
+ .task-workflow .workflow-steps{display:grid;grid-template-columns:1fr;gap:12px}
+ .task-workflow .workflow-steps li{min-width:0;font-size:13px}
+ .task-workflow input:not([type=checkbox]),.task-workflow select,.task-workflow textarea{font-size:16px!important;min-height:44px}
+ .task-workflow .delivery-submit>button,.task-workflow .delivery-review>button{width:100%;justify-self:stretch;white-space:normal}
+ .task-workflow .delivery-file-list{display:grid;grid-template-columns:minmax(0,1fr)}
+ .evidence-upload{padding:12px}
+ .evidence-upload-actions{display:grid;grid-template-columns:minmax(0,1fr)}
+ .evidence-upload-actions .button{width:100%;white-space:normal}
+ .evidence-selected-list li{flex-wrap:wrap}
+ .evidence-selected-list li>div{flex-basis:calc(100% - 76px)}
+ .evidence-selected-list li>.button{margin-left:76px;min-height:44px}
+ .task-workflow .workflow-options>summary,.task-workflow .delivery-settings>summary{min-height:44px;display:flex;align-items:center}
+ .task-workflow .delivery-checkbox{min-height:44px}
+ .task-workflow .workflow-checks{min-width:0;padding:12px}
+ .review-queue-row strong,.review-queue-row small,.review-queue-row span{overflow-wrap:anywhere}
+ .dialog:has(.task-workflow),.evidence-dialog{width:100%;max-width:100%;height:100dvh;max-height:100dvh;margin:0;border:0;border-radius:0;overscroll-behavior:contain}
+ .dialog:has(.task-workflow)>.dialog-head,.evidence-dialog>.dialog-head{position:sticky;top:0;z-index:2;background:var(--surface);padding:16px}
+ .dialog:has(.task-workflow)>.dialog-head>div{min-width:0}
+ .dialog:has(.task-workflow)>.dialog-head h2{overflow-wrap:anywhere}
+ .dialog:has(.task-workflow) .dialog-head .icon-button,.evidence-dialog .dialog-head .icon-button{width:44px;height:44px}
+ .dialog:has(.task-workflow)>.detail-body{padding:16px 16px max(24px,env(safe-area-inset-bottom))}
+ .evidence-dialog .evidence-preview{padding:16px 16px max(24px,env(safe-area-inset-bottom))}
+ .evidence-dialog .evidence-preview iframe{height:65dvh}
+ .evidence-dialog .evidence-preview .button{width:100%;min-height:44px;white-space:normal}
+}

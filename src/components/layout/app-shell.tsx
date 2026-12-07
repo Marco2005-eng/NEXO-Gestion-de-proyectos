@@ -76,6 +76,7 @@ export function AppShell({
   const [counts, setCounts] = useState({ pendingCount, alertCount });
   const updateCounts = useCallback((next: { pendingCount: number; alertCount: number }) => setCounts(next), []);
   const [open, setOpen] = useState(false);
+  const sidebarRef = useRef<HTMLElement | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
   const profileRef = useRef<HTMLDivElement | null>(null);
   const path = usePathname();
@@ -85,6 +86,30 @@ export function AppShell({
   const preview = path === '/vista-previa';
   const currentPath = preview ? '/' + (params.get('modulo') ?? '') : path;
   const currentQuery = params.toString();
+
+  useEffect(() => {
+    const desktop = window.matchMedia('(min-width: 901px)');
+    const closeOnDesktop = () => { if (desktop.matches) setOpen(false); };
+    desktop.addEventListener('change', closeOnDesktop);
+    return () => desktop.removeEventListener('change', closeOnDesktop);
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const previous = document.activeElement as HTMLElement | null;
+    const sidebar = sidebarRef.current;
+    sidebar?.querySelector<HTMLButtonElement>('.sidebar-close')?.focus();
+    function handleMenuKey(event: KeyboardEvent) {
+      if (event.key === 'Escape') { event.preventDefault(); setOpen(false); }
+      if (event.key !== 'Tab' || !sidebar) return;
+      const controls = Array.from(sidebar.querySelectorAll<HTMLElement>('a[href],button:not(:disabled),select,input')).filter(element => element.getClientRects().length > 0);
+      const first = controls[0], last = controls[controls.length - 1];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+    }
+    document.addEventListener('keydown', handleMenuKey);
+    return () => { document.removeEventListener('keydown', handleMenuKey); previous?.focus(); };
+  }, [open]);
 
   const currentOrg = organizations.find(o => o.id === organizationId);
   const materialsEnabled = currentOrg ? currentOrg.materials_enabled !== false : true;
@@ -146,8 +171,10 @@ export function AppShell({
   return (
     <div className="shell">
       <button
+        type="button"
         className="mobile-menu icon-button"
         aria-label="Abrir menú"
+        aria-controls="workspace-navigation"
         aria-expanded={open}
         onClick={() => setOpen(true)}
       >
@@ -162,8 +189,9 @@ export function AppShell({
         />
       )}
 
-      <aside className={'sidebar sidebar-organized ' + (open ? 'is-open' : '')}>
+      <aside id="workspace-navigation" ref={sidebarRef} className={'sidebar sidebar-organized ' + (open ? 'is-open' : '')}>
         <div className="sidebar-header">
+          <button type="button" className="sidebar-close icon-button" aria-label="Cerrar navegación" onClick={() => setOpen(false)}><Icon name="close" /></button>
           <Link href={href('/')} className="brand" onClick={() => setOpen(false)}>
             <span className="brand-mark">n</span>
             <span>
@@ -397,7 +425,7 @@ export function AppShell({
         </div>
       </aside>
 
-      <main className="main-content">
+      <main className="main-content" inert={open}>
         <header className="topbar">
           <div className="breadcrumbs">
             <span>Espacio de trabajo</span>
