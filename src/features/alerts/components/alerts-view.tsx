@@ -36,9 +36,8 @@ const ALERT_TYPE_LABELS: Record<string, string> = {
 
 export function AlertsView({ data }: { data: WorkspaceData }) {
   const router = useRouter();
-  const { organizationId } = useWorkspaceSelection();
+  const { organizationId, projectId: selectedProject, setProjectId: setSelectedProject } = useWorkspaceSelection();
   const [selectedSeverity, setSelectedSeverity] = useState<string>('all');
-  const [selectedProject, setSelectedProject] = useState<string>('all');
   const [search, setSearch] = useState<string>('');
   const [snoozingKey, setSnoozingKey] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -49,13 +48,14 @@ export function AlertsView({ data }: { data: WorkspaceData }) {
   // Filtrar por organización seleccionada si aplica
   const alerts = useMemo(() => {
     return rawAlerts.filter(item => {
+      if (selectedProject !== 'all' && item.project_id !== selectedProject) return false;
       if (item.project_id && organizationId) {
         const proj = data.projects.find(p => p.id === item.project_id);
         if (proj && proj.organization_id !== organizationId) return false;
       }
       return true;
     });
-  }, [rawAlerts, data.projects, organizationId]);
+  }, [rawAlerts, data.projects, organizationId, selectedProject]);
 
   // Proyectos involucrados para filtro
   const projectsInAlerts = useMemo(() => {

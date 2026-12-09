@@ -81,7 +81,7 @@ export function AppShell({
   const profileRef = useRef<HTMLDivElement | null>(null);
   const path = usePathname();
   const params = useSearchParams();
-  const { organizationId, setOrganizationId } = useWorkspaceSelection();
+  const { organizationId, setOrganizationId, projectId, setProjectId, projects, ready } = useWorkspaceSelection();
 
   const preview = path === '/vista-previa';
   const currentPath = preview ? '/' + (params.get('modulo') ?? '') : path;
@@ -546,6 +546,11 @@ export function AppShell({
           </div>
         </header>
 
+        {ready && projects.length > 0 && <section className="workspace-project-context" aria-label="Contexto del proyecto">
+          <Icon name="projects" size={20}/>
+          <label><span>Proyecto activo</span><select aria-label="Proyecto activo" value={projectId} onChange={e => setProjectId(e.target.value)}><option value="all">Vista general de proyectos</option>{projects.map(project => <option key={String(project.id)} value={String(project.id)}>{String(project.name)}</option>)}</select></label>
+          <Link className="button secondary small" href={href('/proyectos')}>Ver proyectos</Link>
+        </section>}
         {children}
       </main>
     </div>

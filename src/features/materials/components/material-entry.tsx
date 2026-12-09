@@ -149,7 +149,7 @@ export function MaterialEntry({
                       w =>
                         w.organization_id === organizationId &&
                         w.is_active !== false &&
-                        (w.project_id === project || (!w.project_id && hasGrant(data.grants, 'material.manage_stock', organizationId)))
+                        w.project_id === project
                     )
                     .map(w => (
                       <option key={String(w.id)} value={String(w.id)}>

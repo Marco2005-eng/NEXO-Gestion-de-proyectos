@@ -1,5 +1,6 @@
 'use client';
 import { useMemo, useState } from 'react';
+import {useWorkspaceSelection} from '@/features/workspace/components/selection-provider';
 import { Icon } from '@/components/shared/icon';
 import { TaskCalendar } from '@/features/workspace/components/task-calendar';
 import type { WorkspaceData, Row } from '@/features/workspace/domain/types';
@@ -23,7 +24,7 @@ function formatDate(d: Date | null): string {
 
 export function GanttChart({ data, onSelectTask }: GanttChartProps) {
   const [viewMode, setViewMode] = useState<'gantt' | 'calendar'>('gantt');
-  const [projectFilter, setProjectFilter] = useState<string>('all');
+  const {projectId:projectFilter,setProjectId:setProjectFilter,organizationId}=useWorkspaceSelection();
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [groupBy, setGroupBy] = useState<'project' | 'responsible'>('project');
   const [search, setSearch] = useState<string>('');
@@ -37,7 +38,7 @@ export function GanttChart({ data, onSelectTask }: GanttChartProps) {
   // Filtrar tareas por proyecto seleccionado y no eliminadas
   const rawTasks = useMemo(() => {
     return data.tasks.filter(t => {
-      if (t.deleted_at) return false;
+      if (t.deleted_at || !data.projects.some(p=>p.id===t.project_id&&p.organization_id===organizationId)) return false;
       if (projectFilter !== 'all' && t.project_id !== projectFilter) return false;
       if (statusFilter !== 'all') {
         if (statusFilter === 'overdue') {
@@ -54,7 +55,7 @@ export function GanttChart({ data, onSelectTask }: GanttChartProps) {
       }
       return true;
     });
-  }, [data.tasks, projectFilter, statusFilter, search, today]);
+  }, [data.tasks, data.projects, organizationId, projectFilter, statusFilter, search, today]);
 
   // Helpers para nombres
   const getProjectName = (projId: unknown) => {
@@ -263,7 +264,7 @@ export function GanttChart({ data, onSelectTask }: GanttChartProps) {
             style={{ padding: '6px 10px', borderRadius: 6, border: '1px solid var(--line)' }}
           >
             <option value="all">Todos los proyectos</option>
-            {data.projects.map(p => (
+            {data.projects.filter(p=>p.organization_id===organizationId).map(p => (
               <option key={String(p.id)} value={String(p.id)}>
                 {p.name}
               </option>

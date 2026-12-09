@@ -36,11 +36,10 @@ export function PurchasesView({ data }: { data: WorkspaceData }) {
   const searchParams = useSearchParams();
   const targetPurchaseId = searchParams.get('id');
   const handledPurchaseIdRef = useRef<string | null>(null);
-  const { organizationId } = useWorkspaceSelection();
+  const { organizationId, projectId: selectedProject, setProjectId: setSelectedProject } = useWorkspaceSelection();
 
   // Estados de vista y filtros
   const [selectedStatus, setSelectedStatus] = useState<string>('all');
-  const [selectedProject, setSelectedProject] = useState<string>('all');
   const [search, setSearch] = useState<string>('');
   const [feedback, setFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -79,13 +78,13 @@ export function PurchasesView({ data }: { data: WorkspaceData }) {
 
   // Filtrar por organización
   const purchases = useMemo(() => {
-    return rawPurchases.filter(p => !organizationId || p.organization_id === organizationId);
-  }, [rawPurchases, organizationId]);
+    return rawPurchases.filter(p => (!organizationId || p.organization_id === organizationId) && (selectedProject === 'all' || p.project_id === selectedProject));
+  }, [rawPurchases, organizationId, selectedProject]);
 
   // Almacenes de la organización
   const orgWarehouses = useMemo(() => {
     return data.warehouses.filter(
-      w => (!organizationId || w.organization_id === organizationId) && w.is_active !== false
+      w => (!organizationId || w.organization_id === organizationId) && w.is_active !== false && Boolean(w.project_id)
     );
   }, [data.warehouses, organizationId]);
 
@@ -148,8 +147,9 @@ export function PurchasesView({ data }: { data: WorkspaceData }) {
   // Abrir modal de nueva compra
   const handleOpenCreate = () => {
     setEditingPurchase(null);
-    setFormWarehouse((orgWarehouses[0]?.id as string) || '');
-    setFormProject('');
+    const project = selectedProject !== 'all' ? selectedProject : String(orgProjects[0]?.id ?? '');
+    setFormProject(project);
+    setFormWarehouse(String(orgWarehouses.find(w => w.project_id === project)?.id ?? ''));
     setFormVoucherType('factura');
     setFormSeries('');
     setFormNumber('');
@@ -222,8 +222,8 @@ export function PurchasesView({ data }: { data: WorkspaceData }) {
       setFeedback({ ok: false, msg: 'Selecciona una organización de trabajo.' });
       return;
     }
-    if (!formWarehouse) {
-      setFeedback({ ok: false, msg: 'Selecciona un almacén de destino.' });
+    if (!formProject || !orgWarehouses.some(w => w.id === formWarehouse && w.project_id === formProject)) {
+      setFeedback({ ok: false, msg: 'Selecciona el proyecto y uno de sus almacenes de destino.' });
       return;
     }
     if (!formSeries.trim() || !formNumber.trim()) {
@@ -909,7 +909,8 @@ export function PurchasesView({ data }: { data: WorkspaceData }) {
                   Almacén de destino <span className="required">*</span>
                 </span>
                 <select value={formWarehouse} onChange={e => setFormWarehouse(e.target.value)}>
-                  {orgWarehouses.map(w => (
+                  <option value="">Selecciona un almacén del proyecto</option>
+                  {orgWarehouses.filter(w => w.project_id === formProject).map(w => (
                     <option key={w.id as string} value={w.id as string}>
                       {w.name as string}
                     </option>
@@ -918,9 +919,9 @@ export function PurchasesView({ data }: { data: WorkspaceData }) {
               </label>
 
               <label>
-                <span>Proyecto afectado (opcional)</span>
-                <select value={formProject} onChange={e => setFormProject(e.target.value)}>
-                  <option value="">Ninguno (Stock general de organización)</option>
+                <span>Proyecto de la compra <span className="required">*</span></span>
+                <select value={formProject} onChange={e => {setFormProject(e.target.value);setFormWarehouse('');}}>
+                  <option value="">Selecciona un proyecto</option>
                   {orgProjects.map(p => (
                     <option key={p.id as string} value={p.id as string}>
                       {p.name as string}

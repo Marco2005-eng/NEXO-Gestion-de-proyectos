@@ -18,7 +18,6 @@ export function ReturnsView({ data }: ReturnsViewProps) {
   const [statusFilter, setStatusFilter] = useState<'all' | 'registered' | 'verified' | 'rejected'>(
     'all'
   );
-  const [projectFilter, setProjectFilter] = useState<string>('all');
   const [search, setSearch] = useState('');
 
   const [activeVoucherReturn, setActiveVoucherReturn] = useState<Row | null>(null);
@@ -38,7 +37,7 @@ export function ReturnsView({ data }: ReturnsViewProps) {
   // Estado para el formulario de rechazo
   const [rejectionReason, setRejectionReason] = useState('');
 
-  const { organizationId: selectedOrgId } = useWorkspaceSelection();
+  const { organizationId: selectedOrgId, projectId: projectFilter, setProjectId: setProjectFilter } = useWorkspaceSelection();
   const currentOrgId = selectedOrgId || (data.organizations[0]?.id ? String(data.organizations[0].id) : '');
   const currentMember = data.members.find(m => m.user_id === data.userId && (!currentOrgId || m.organization_id === currentOrgId));
   const canVerifyStock =
@@ -51,9 +50,7 @@ export function ReturnsView({ data }: ReturnsViewProps) {
           g.codes.includes('organization.manage'))
     );
 
-  const orgReturns = currentOrgId
-    ? data.returns.filter(r => r.organization_id === currentOrgId)
-    : data.returns;
+  const orgReturns = data.returns.filter(r => (!currentOrgId || r.organization_id === currentOrgId) && (projectFilter === 'all' || data.requests.some(request => request.id === r.request_id && request.project_id === projectFilter)));
 
   const returns = orgReturns.filter(r => {
     if (statusFilter !== 'all' && (r.status || 'registered') !== statusFilter) return false;

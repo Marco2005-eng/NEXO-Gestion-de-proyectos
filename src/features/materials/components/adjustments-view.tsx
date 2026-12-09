@@ -75,8 +75,10 @@ export function AdjustmentsView({ data }: AdjustmentsViewProps) {
   // Formulario de Recepción de Traslado
   const [receivedQtys, setReceivedQtys] = useState<Record<string, string>>({});
 
-  const { organizationId: selectedOrgId } = useWorkspaceSelection();
+  const { organizationId: selectedOrgId, projectId: selectedProjectId } = useWorkspaceSelection();
   const currentOrgId = selectedOrgId || (data.organizations[0]?.id ? String(data.organizations[0].id) : '');
+  const projectWarehouses = data.warehouses.filter(w => w.organization_id === currentOrgId && w.project_id && w.is_active !== false);
+  const scopedWarehouses = projectWarehouses.filter(w => selectedProjectId === 'all' || w.project_id === selectedProjectId);
   const currentMember = data.members.find(m => m.user_id === data.userId && (!currentOrgId || m.organization_id === currentOrgId));
 
   const canManageStock =
@@ -96,6 +98,7 @@ export function AdjustmentsView({ data }: AdjustmentsViewProps) {
 
   // Listas de datos
   const adjustments = (data.adjustments ?? []).filter(a => {
+    if (!scopedWarehouses.some(w => w.id === a.warehouse_id)) return false;
     if (statusFilter !== 'all' && a.status !== statusFilter) return false;
     if (warehouseFilter !== 'all' && a.warehouse_id !== warehouseFilter) return false;
     if (search.trim()) {
@@ -108,6 +111,7 @@ export function AdjustmentsView({ data }: AdjustmentsViewProps) {
   });
 
   const transfers = (data.transfers ?? []).filter(t => {
+    if (!scopedWarehouses.some(w => w.id === t.source_warehouse_id || w.id === t.target_warehouse_id)) return false;
     if (statusFilter !== 'all' && t.status !== statusFilter) return false;
     if (
       warehouseFilter !== 'all' &&
@@ -656,7 +660,7 @@ export function AdjustmentsView({ data }: AdjustmentsViewProps) {
 
         <select value={warehouseFilter} onChange={e => setWarehouseFilter(e.target.value)}>
           <option value="all">Todos los almacenes</option>
-          {data.warehouses.map(w => (
+          {scopedWarehouses.map(w => (
             <option key={String(w.id)} value={String(w.id)}>
               {String(w.name)}
             </option>
@@ -969,7 +973,7 @@ export function AdjustmentsView({ data }: AdjustmentsViewProps) {
                   onChange={e => setAdjWarehouseId(e.target.value)}
                 >
                   <option value="">Selecciona un almacén</option>
-                  {data.warehouses.map(w => (
+                  {scopedWarehouses.map(w => (
                     <option key={String(w.id)} value={String(w.id)}>
                       {String(w.name)}
                     </option>
@@ -1176,7 +1180,7 @@ export function AdjustmentsView({ data }: AdjustmentsViewProps) {
                   onChange={e => setTrSourceWh(e.target.value)}
                 >
                   <option value="">Selecciona almacén origen</option>
-                  {data.warehouses.map(w => (
+                  {scopedWarehouses.map(w => (
                     <option key={String(w.id)} value={String(w.id)}>
                       {String(w.name)}
                     </option>
@@ -1194,7 +1198,7 @@ export function AdjustmentsView({ data }: AdjustmentsViewProps) {
                   onChange={e => setTrTargetWh(e.target.value)}
                 >
                   <option value="">Selecciona almacén destino</option>
-                  {data.warehouses.map(w => (
+                  {projectWarehouses.map(w => (
                     <option
                       key={String(w.id)}
                       value={String(w.id)}

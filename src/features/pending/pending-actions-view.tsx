@@ -65,7 +65,7 @@ function formatRelative(iso: string | null) {
 }
 
 export function PendingActionsView({ data }: { data: WorkspaceData }) {
-  const { organizationId } = useWorkspaceSelection();
+  const { organizationId, projectId } = useWorkspaceSelection();
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [search, setSearch] = useState<string>('');
 
@@ -75,6 +75,7 @@ export function PendingActionsView({ data }: { data: WorkspaceData }) {
   // Filtrar por organización seleccionada si aplica
   const actions = useMemo(() => {
     return rawActions.filter(item => {
+      if (projectId !== 'all' && item.project_id !== projectId) return false;
       // Si el item tiene project_id, validar que pertenezca a la organización actual
       if (item.project_id && organizationId) {
         const proj = data.projects.find(p => p.id === item.project_id);
@@ -82,7 +83,7 @@ export function PendingActionsView({ data }: { data: WorkspaceData }) {
       }
       return true;
     });
-  }, [rawActions, data.projects, organizationId]);
+  }, [rawActions, data.projects, organizationId, projectId]);
 
   const counts = useMemo(() => {
     return {

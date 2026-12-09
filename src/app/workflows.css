@@ -103,3 +103,12 @@
  .evidence-dialog .evidence-preview iframe{height:65dvh}
  .evidence-dialog .evidence-preview .button{width:100%;min-height:44px;white-space:normal}
 }
+
+.workspace-project-context{display:flex;align-items:center;gap:14px;margin:20px 38px 0;padding:14px 18px;background:var(--surface);border:1px solid var(--line);border-radius:12px;min-width:0}
+.workspace-project-context>svg{color:var(--accent);flex-shrink:0}
+.workspace-project-context label{display:grid;gap:5px;min-width:0;flex:1}
+.workspace-project-context label>span{font-size:12px;color:var(--muted)}
+.workspace-project-context select{width:100%;max-width:620px;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px;font-size:14px;min-height:44px}
+.project-card-selected{border-color:var(--accent)}
+.project-card .project-enter{width:100%;margin-top:16px;min-height:44px;white-space:normal}
+@media(max-width:650px){.workspace-project-context{margin:16px 18px 0;padding:12px;gap:10px;flex-wrap:wrap}.workspace-project-context label{flex-basis:calc(100% - 34px)}.workspace-project-context select{font-size:16px}.workspace-project-context>.button{width:100%;min-height:44px}}

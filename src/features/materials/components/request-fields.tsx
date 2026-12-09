@@ -5,8 +5,8 @@ import {money} from '@/features/workspace/components/labels';
 import {Icon} from '@/components/shared/icon';
 export type RequestLine={material_id:string;warehouse_id:string;quantity:string};
 export function RequestFields({data,organizationId,projectId,row,items,onItems}:{data:WorkspaceData;organizationId:string;projectId:string;row?:Row;items:RequestLine[];onItems:(items:RequestLine[])=>void}){
- const warehouses=data.warehouses.filter(w=>w.organization_id===organizationId&&w.is_active!==false&&(!w.project_id||w.project_id===projectId));
- const [warehouse,setWarehouse]=useState(items[0]?.warehouse_id??'');
+ const warehouses=data.warehouses.filter(w=>w.organization_id===organizationId&&w.is_active!==false&&w.project_id===projectId);
+ const [warehouse,setWarehouse]=useState(warehouses.some(w=>w.id===items[0]?.warehouse_id)?items[0].warehouse_id:'');
  const ownMembers=new Set(data.members.filter(m=>m.user_id===data.userId&&m.status==='active').map(m=>m.id));
  const tasks=data.tasks.filter(t=>t.project_id===projectId&&(data.assignees.some(a=>a.task_id===t.id&&ownMembers.has(a.member_id)&&['responsible','collaborator'].includes(String(a.assignment_type)))||data.projectMembers.some(m=>m.project_id===projectId&&ownMembers.has(m.member_id)&&m.is_project_manager&&!m.left_at)||data.platformAdmin||data.grants.some(g=>g.organizationId===organizationId&&g.scope==='organization'&&g.codes.includes('task.manage'))));
  const stock=(id:string)=>data.inventory.find(i=>i.material_id===id&&i.warehouse_id===warehouse);
@@ -18,6 +18,7 @@ export function RequestFields({data,organizationId,projectId,row,items,onItems}:
   </section>
   <section className="request-section full" aria-labelledby="request-materials-title">
    <div className="request-section-heading request-materials-heading"><span className="request-step">03</span><div><h3 id="request-materials-title">Materiales del pedido</h3><p>Selecciona los materiales e indica la cantidad que necesitas.</p></div><button type="button" className="button secondary small" disabled={!warehouse||items.length>=30} onClick={()=>onItems([...items,{material_id:'',warehouse_id:warehouse,quantity:'1'}])}><Icon name="plus" size={16}/>Agregar material</button></div>
+   {!warehouses.length&&<p className="notice">Este proyecto todavía no tiene almacén. Pide al responsable que prepare su inventario antes de solicitar materiales.</p>}
    {!warehouse&&<div className="request-stock-hint"><Icon name="materials" size={20}/><div><strong>Primero elige un almacén</strong><p>Después podrás agregar materiales y consultar sus existencias.</p></div></div>}
    <div className="request-item-list">{warehouse&&items.map((item,index)=>{
     const inventory=stock(item.material_id);const unit=String(inventory?.unit_of_measure??'unidad');
