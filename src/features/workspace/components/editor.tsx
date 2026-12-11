@@ -184,7 +184,7 @@ export function Editor({
               {select(
                 'status_code',
                 'Estado',
-                ['draft', 'planning', 'active', 'on_hold', 'completed', 'cancelled'],
+                ['draft', 'planning', 'active', 'on_hold', 'cancelled', ...(['closing','completed'].includes(String(row?.status_code))?[String(row?.status_code)]:[])],
                 'planning'
               )}
 
@@ -196,7 +196,8 @@ export function Editor({
                 </div>
               </div>
               {input('planned_start_date', 'Fecha de inicio prevista', 'date')}
-              {input('planned_end_date', 'Fecha de entrega prevista', 'date')}
+              {input('planned_end_date', 'Fecha de entrega prevista', 'date', false, {readOnly:!!row?.planned_end_date})}
+              {row?.planned_end_date&&<p className="form-help full">Para ampliar el plazo, solicita la confirmación de los jefes en Cierre y fechas del proyecto.</p>}
               {input('budget', 'Presupuesto asignado (S/)', 'number', false, {
                 min: 0,
                 step: '0.01',

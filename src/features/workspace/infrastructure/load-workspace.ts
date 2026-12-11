@@ -161,7 +161,7 @@ async function fetchShellContext(): Promise<WorkspaceData> {
   ] = await Promise.all([
     client.rpc('nexo_is_platform_admin'),
     client.from('organizations').select('id,name,currency_code,materials_enabled').limit(200),
-    client.from('projects').select('id,organization_id,area_id,code,name,description,status_code,priority_code,planned_start_date,planned_end_date,budget,created_by').is('deleted_at', null).limit(500),
+    client.from('projects').select('id,organization_id,area_id,code,name,description,status_code,priority_code,planned_start_date,planned_end_date,actual_end_date,budget,created_by').is('deleted_at', null).limit(500),
     client.from('organization_members').select('id,organization_id,user_id,status,job_title').eq('user_id', user.id).eq('status', 'active').limit(200),
     client.from('profiles').select('id,display_name,first_name,last_name').eq('id', user.id).limit(1),
     client.from('roles').select('id,organization_id,code,name,description,is_system,is_active').limit(500),
@@ -222,7 +222,7 @@ async function fetchWorkspace(module: WorkspaceModule = 'all'): Promise<Workspac
     organizations: ['organizations', 'id,name,currency_code,materials_enabled'],
     projects: [
       'projects',
-      'id,organization_id,area_id,code,name,description,status_code,priority_code,planned_start_date,planned_end_date,budget,created_by',
+      'id,organization_id,area_id,code,name,description,status_code,priority_code,planned_start_date,planned_end_date,actual_end_date,budget,created_by',
     ],
     tasks: [
       'tasks',

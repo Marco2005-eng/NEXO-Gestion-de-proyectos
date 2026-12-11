@@ -108,7 +108,8 @@ export async function mutateWorkspace(kind: string, payload: Record<string, unkn
     let error: { message: string; code?: string } | null = null;
     if (kind === 'project.save') {
       const status = text(payload,'status_code',true);
-      if (!['draft','planning','active','on_hold','completed','cancelled'].includes(status)) throw new Error('Estado inválido.');
+      if (['closing','completed'].includes(status)&&currentProject?.status_code!==status) throw new Error('Usa el cierre formal del proyecto para recoger la confirmación de los jefes.');
+      if (!['draft','planning','active','on_hold','closing','completed','cancelled'].includes(status)) throw new Error('Estado inválido.');
       const values = { code: text(payload,'code',true), name: text(payload,'name',true), description: text(payload,'description'), status_code: status, planned_start_date: text(payload,'planned_start_date') || null, planned_end_date: text(payload,'planned_end_date') || null, budget: numeric(payload,'budget'), area_id: text(payload,'area_id') || null };
       const response = payload.id ? await client.from('projects').update(values).eq('id',payload.id).select('id').single() : await client.from('projects').insert({ ...values, organization_id: organizationId, created_by: user.id }).select('id').single();
       error = response.error;

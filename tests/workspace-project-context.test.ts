@@ -5,6 +5,7 @@ import ts from 'typescript';
 import * as jsx from 'react/jsx-runtime';
 import {previewData} from '../src/features/workspace/infrastructure/preview-data';
 import {modules} from '../src/features/shared/module-catalog';
+import {projectTiming} from '../src/features/projects/lifecycle';
 import {hasGrant} from '../src/features/workspace/domain/types';
 
 test('el proyecto activo filtra el resumen, inventario y solicitudes; entrar cambia el contexto', () => {
@@ -28,6 +29,7 @@ test('el proyecto activo filtra el resumen, inventario y solicitudes; entrar cam
   'next/link': {__esModule:true, default:'a'},
   'next/dynamic': {__esModule:true, default: () => 'dynamic'},
   '@/features/shared/module-catalog': {modules},
+  '@/features/projects/lifecycle': {projectTiming},
   '../domain/types': {hasGrant},
   '../domain/module-access': {canOpenModule: () => true},
   './selection-provider': {useWorkspaceSelection: () => selection},

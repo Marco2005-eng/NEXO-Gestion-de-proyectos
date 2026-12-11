@@ -1,243 +1,355 @@
 # Nexo · Gestión de proyectos y recursos
 
-**Organiza proyectos, asigna responsables y controla tareas, materiales y presupuesto desde un mismo espacio de trabajo.**
+Nexo es un sistema de información web para gestionar proyectos de una organización: alcance, responsables, tareas, evidencias, materiales, presupuesto, documentación y cierre formal. Permite seguir quién realiza cada actividad, qué recursos utiliza, cuándo debe terminar y quién confirma los resultados.
 
-Nexo está dirigido a organizaciones que necesitan saber quién realiza cada actividad, cómo avanza, cuándo debe terminar y qué recursos consume. Cada organización mantiene sus proyectos y accesos; el proveedor administra el sistema y las organizaciones que utilizan el servicio.
-
-> **Estado:** versión funcional en etapa de pruebas piloto. Las invitaciones por correo tienen interfaz preparada, pero el envío permanece deshabilitado hasta configurar el dominio y el servicio de correo.
+**Estado del repositorio al 10 de diciembre de 2026:** versión funcional para pruebas piloto. El código incluye selección global de proyecto, inventarios independientes y cierre con confirmación de los jefes. Su disponibilidad en un entorno concreto depende de aplicar las migraciones, configurar los servicios y desplegar la versión correspondiente. Este README no certifica que esas operaciones se hayan realizado en la base remota.
 
 ## Contenido
 
-- [Cómo funciona Nexo](#cómo-funciona-nexo)
-- [Módulos](#módulos)
-- [Roles y permisos](#roles-y-permisos)
-- [Flujos principales](#flujos-principales)
-- [Tecnologías y arquitectura](#tecnologías-y-arquitectura)
+- [Base para el informe del equipo](#base-para-el-informe-del-equipo)
+- [Problema, objetivo y alcance](#problema-objetivo-y-alcance)
+- [Organización del trabajo por proyecto](#organización-del-trabajo-por-proyecto)
+- [Actores y permisos](#actores-y-permisos)
+- [Módulos del sistema](#módulos-del-sistema)
+- [Procesos principales](#procesos-principales)
+- [Arquitectura y tecnologías](#arquitectura-y-tecnologías)
+- [Modelo de datos y seguridad](#modelo-de-datos-y-seguridad)
 - [Instalación y configuración](#instalación-y-configuración)
-- [Ejecutar el proyecto](#ejecutar-el-proyecto)
+- [Ejecución](#ejecución)
 - [Pruebas y validación](#pruebas-y-validación)
-- [Documentación](#documentación)
-- [Alcance actual y siguientes pasos](#alcance-actual-y-siguientes-pasos)
+- [Estado y limitaciones](#estado-y-limitaciones)
+- [Documentación de apoyo](#documentación-de-apoyo)
 
-Los avisos urgentes, convocatorias a reuniones desde Inicio y alertas por tareas retrasadas se describen en [Avisos y alertas por correo](docs/avisos-y-alertas-correo.md). Requieren aplicar su migración y configurar el trabajador programado para activar el envío automático.
+## Base para el informe del equipo
 
-## Cómo funciona Nexo
+Este documento sirve como punto de entrada para describir la implementación. Para sustentar el informe, relacionar cada afirmación con el código, una migración o una prueba; las capturas y los resultados de uso real deben corresponder a la versión efectivamente desplegada.
 
-1. El **superadministrador** crea las organizaciones y designa a quienes las administran.
-2. El **administrador de la organización** configura sus usuarios, áreas, roles y permisos.
-3. El **jefe de proyecto** gestiona sus proyectos, incorpora colaboradores y asigna tareas. Por defecto puede crear nuevos proyectos dentro de su organización.
-4. El **colaborador** consulta sus tareas, reporta avances, adjunta evidencias y solicita materiales.
-5. El **jefe o revisor autorizado** revisa las entregas y valida avances o solicita correcciones.
-6. Los responsables de materiales aprueban solicitudes, reservan existencias y registran entregas.
-7. Los reportes permiten consultar avances, movimientos de materiales e inversión del proyecto.
+| Apartado del informe | Contenido que puede desarrollarse | Fuentes del repositorio |
+| --- | --- | --- |
+| Problema y objetivos | Seguimiento de trabajo, responsabilidades, recursos, plazos y aceptación final | Este README y los flujos funcionales |
+| Actores y casos de uso | Administrador, jefes, colaboradores, revisores y responsables de materiales | [Usuarios y asignaciones](docs/usuarios-y-asignaciones.md), [modelo de permisos](docs/modelo-permisos.md) |
+| Procesos del negocio | Entregas con evidencia, solicitudes, compras, traslados y cierre | `src/features/`, guías funcionales y `supabase/migrations/` |
+| Arquitectura | Monolito modular, cliente/servidor, servicios Supabase y correo | `src/app/`, `src/features/`, `src/lib/supabase/`, `Dockerfile` |
+| Datos e integridad | Entidades, relaciones, restricciones, RLS y funciones transaccionales | [Migraciones oficiales](supabase/migrations/) |
+| Interfaces | Navegación por proyecto, escritorio y móvil | `src/components/layout/`, componentes de `src/features/` y `/vista-previa` |
+| Pruebas | Casos automatizados, resultados y pruebas con distintos usuarios | [Pruebas](tests/), [pruebas piloto](docs/pruebas-piloto.md) |
+| Conclusiones y pendientes | Funciones implementadas, activación requerida y límites conocidos | [Estado y limitaciones](#estado-y-limitaciones) |
 
-La organización y el proyecto seleccionados se conservan al navegar entre módulos. Los registros y las acciones disponibles dependen de los permisos de cada usuario.
+**No confundir implementación con despliegue:** que una migración esté en Git no demuestra que ya esté aplicada en Supabase. Tampoco los datos de ejemplo, el prototipo de `dist/` o una captura de `/vista-previa` demuestran una operación real guardada.
 
-## Módulos
+Al preparar la entrega, anotar el commit utilizado, el entorno probado, las migraciones aplicadas y los resultados obtenidos. Algunos documentos históricos describen propuestas o etapas anteriores; ante diferencias, contrastar con el código, las migraciones actuales y sus pruebas. Los números de tablas, rutas o pruebas de documentos antiguos no deben presentarse como un inventario actualizado sin verificarlos.
 
-| Módulo | Función principal |
+## Problema, objetivo y alcance
+
+La gestión de un proyecto requiere relacionar actividades, personas, fechas, recursos y decisiones. Si esos registros se manejan separados, se dificulta conocer el avance aprobado, la disponibilidad de materiales, la inversión acumulada y las condiciones necesarias para terminar el proyecto.
+
+El objetivo de Nexo es integrar ese seguimiento y conservar la trazabilidad desde la planificación hasta el cierre confirmado. El alcance implementado incluye:
+
+- Administración de organizaciones, áreas, usuarios, equipos y permisos.
+- Planificación de proyectos y tareas con responsables y fechas.
+- Reporte y revisión de avances respaldados por evidencias.
+- Inventario por proyecto, compras, pedidos, reservas, entregas, devoluciones, consumos, ajustes y traslados.
+- Presupuesto de materiales, inversión, ampliaciones y reportes.
+- Documentos con acceso restringido y versiones, y diagramas Mermaid.
+- Notificaciones, pendientes, alertas y funciones de correo configurables.
+- Cierre formal del proyecto y conservación del historial.
+
+No se presenta como un sistema contable completo: los importes de materiales no equivalen a una contabilidad de pagos, mano de obra o servicios.
+
+## Organización del trabajo por proyecto
+
+La jerarquía funcional es **organización → proyecto → equipo, tareas y recursos**.
+
+En **Proyectos**, el usuario pulsa **Entrar al proyecto**. El selector **Proyecto activo** permite cambiar el contexto al navegar. La selección se conserva por usuario y organización en el navegador; no sustituye la autorización de acceso.
+
+Inicio, tareas, inventario, solicitudes, compras, devoluciones, ajustes, cronograma, pendientes, alertas y reportes utilizan ese contexto. Las opciones administrativas de organización conservan su alcance propio. **Vista general de proyectos** permite supervisar información consolidada, sin compartir las existencias entre proyectos.
+
+Cada proyecto gestiona sus almacenes, saldos, reservas, compras, pedidos y movimientos. Un pedido del proyecto A no puede utilizar un almacén del proyecto B. El catálogo de códigos, unidades y tipos se conserva como referencia común de la organización; el saldo y la ficha de inventario —nombre, mínimo y precio local— pueden mantenerse de forma independiente. Pasar existencias de un proyecto a otro exige un traslado registrado.
+
+La migración de independencia conserva los saldos anteriores: atribuye automáticamente un almacén general solo si sus referencias históricas identifican un único proyecto. Los casos ambiguos quedan para conciliación administrativa; no se reparten ni duplican automáticamente.
+
+## Actores y permisos
+
+| Actor o función | Responsabilidad habitual |
 | --- | --- |
-| Resumen | Consultar indicadores, proyectos destacados, próximas tareas y pendientes |
-| Proyectos | Definir alcance, área, fechas, presupuesto y responsables |
-| Tareas | Asignar trabajo, consultar el calendario y supervisar avances con evidencias |
-| Materiales | Registrar catálogo, compras e inventario por almacén, manualmente o desde Excel |
-| Solicitudes | Pedir materiales para un proyecto y, opcionalmente, una tarea |
-| Aprobaciones | Revisar solicitudes de materiales y continuar su flujo operativo |
-| Documentos | Compartir archivos con destinatarios autorizados y conservar versiones corregidas |
-| Diagramas | Consultar y editar diagramas de flujo Mermaid en una vista interactiva |
-| Reportes | Consultar inversión, movimientos, entregas, inventario, avances y solicitudes; exportar CSV |
-| Administración | Gestionar usuarios, equipos, asignaciones, roles, permisos y organización |
-| Mi perfil y apariencia | Actualizar datos personales y ajustar tema y tamaño de letra |
+| Superadministrador | Administrar la plataforma y sus organizaciones |
+| Administrador de organización | Gestionar usuarios, áreas, roles, permisos y presupuesto de su organización |
+| Jefe de proyecto | Organizar equipo y tareas, supervisar recursos y participar en las decisiones formales del proyecto |
+| Colaborador | Ejecutar tareas, presentar evidencias y solicitar o recibir materiales |
+| Revisor o supervisor autorizado | Comprobar entregas y validar avances o solicitar correcciones |
+| Responsable de materiales / almacenero | Gestionar existencias, reservas, entregas y operaciones de almacén según sus permisos |
+| Aprobador / verificador | Resolver las operaciones que correspondan a su autorización |
+| Auditor | Consultar la información autorizada sin modificar las operaciones |
 
-Las ampliaciones de presupuesto se solicitan y revisan en el **balance del proyecto**, disponible en Materiales y en Reportes → Inversión y compras. Las notificaciones informan asignaciones y cambios relevantes de los flujos.
+Las acciones dependen de los permisos y del alcance asignado: organización, área o proyecto. Los permisos de varios roles se suman; para probar un rol restringido no debe conservarse un rol adicional de administrador.
 
-## Roles y permisos
+El permiso para crear proyectos no concede acceso general a todos los proyectos. El jefe puede tener ese permiso por defecto, pero un administrador autorizado puede retirarlo.
 
-| Rol o función | Alcance habitual |
+El cierre tiene una regla adicional: **deben confirmar todos los jefes activos vinculados al proyecto**. Ser administrador o tener permiso general de gestión no sustituye esa condición. El solicitante del cierre también confirma explícitamente si es uno de los jefes.
+
+## Módulos del sistema
+
+| Módulo / ruta | Función |
 | --- | --- |
-| Superadministrador de Nexo | Administra todas las organizaciones del sistema |
-| Administrador de organización | Gestiona su organización, usuarios, permisos y presupuesto |
-| Jefe de proyecto | Gestiona los proyectos asignados y puede crear nuevos dentro de su organización |
-| Jefe de área | Gestiona actividades dentro del área o alcance que tenga asignado |
-| Colaborador | Ejecuta las tareas asignadas y reporta resultados |
-| Revisor autorizado | Supervisa entregas según sus permisos o asignación de revisión |
-| Responsable de materiales / aprobador | Gestiona inventario o decisiones de solicitudes según sus permisos |
-| Auditor | Consulta la información autorizada sin modificar las operaciones |
+| Inicio `/` | Indicadores del proyecto activo, cierre, próximos trabajos, revisión de avances y avisos |
+| Proyectos `/proyectos` | Alcance, fechas, presupuesto, selección del proyecto y cierre formal |
+| Tareas `/tareas` | Asignaciones, calendario, tablero, lista, entregas y revisión de evidencias |
+| Cronograma `/cronograma` | Seguimiento temporal de tareas en Gantt o calendario |
+| Mis pendientes `/pendientes` | Acciones por realizar, revisar, corregir o aprobar; incluye confirmaciones de cierre y plazo |
+| Alertas `/alertas` | Consultar desvíos y situaciones que requieren atención |
+| Materiales `/materiales` | Existencias por proyecto y almacén, carga inicial, Excel y balance |
+| Compras `/materiales/compras` | Comprobantes, verificación, ingreso al stock y anulaciones |
+| Solicitudes `/solicitudes` | Pedido, aprobación, reserva, entrega, recepción y conciliación de materiales |
+| Aprobaciones `/aprobaciones` | Revisión y continuación del flujo de solicitudes de materiales |
+| Devoluciones `/materiales/devoluciones` | Registro y verificación de materiales devueltos |
+| Ajustes y traslados `/materiales/ajustes` | Correcciones de inventario y movimientos entre almacenes |
+| Documentos `/documentos` | Acceso autorizado, revisión y versiones de archivos |
+| Diagramas `/diagramas` | Edición y consulta interactiva de diagramas Mermaid |
+| Reportes `/reportes` | Avance, inversión, inventario y movimientos; exportación CSV según permisos |
+| Administración `/administracion` | Usuarios, invitaciones, equipos, asignaciones, roles y organización |
+| Perfil `/perfil` | Datos personales; la apariencia se configura desde los controles de la interfaz |
+| Sistema `/sistema` | Administración de plataforma para usuarios autorizados |
 
-**Los nombres de los roles no sustituyen a los permisos.** Las acciones efectivas dependen de los permisos configurados y del alcance: organización, área o proyecto. Los permisos de varios roles asignados se suman.
+## Procesos principales
 
-El superadministrador y los administradores autorizados pueden modificar permisos desde **Administración → Roles y permisos**. Cambiar un rol afecta a todos los usuarios que lo tengan dentro de su alcance. Se conserva la protección del último administrador y la gestión de accesos del rol Administrador al guardar sus permisos.
-
-El permiso de crear proyectos puede retirarse al jefe. Tener ese permiso no concede acceso general a todos los proyectos existentes; al crear uno nuevo, el jefe queda como responsable de ese proyecto.
-
-## Flujos principales
-
-### Tareas y supervisión
-
-```text
-Asignar tarea → Ejecutar y reportar avance → Adjuntar evidencias
-             → Enviar a revisión → Validar avance o pedir correcciones
-```
-
-- Al crear una tarea se seleccionan proyecto, responsable, prioridad, descripción y fecha límite; el avance inicial es cero.
-- El colaborador consulta sus asignaciones en el calendario y presenta resultados con evidencias, como fotografías, videos cortos o PDF.
-- Los jefes y usuarios con permisos de revisión pueden supervisar las entregas; también puede indicarse un revisor preferido autorizado.
-- El supervisor revisa los criterios y evidencias, valida el porcentaje alcanzado o solicita cambios. Se conserva el historial de entregas y decisiones.
-- La comprobación automática es **orientativa**: analiza descripción y metadatos de archivos. No certifica visualmente el contenido de una fotografía; la decisión manual sigue siendo necesaria.
-
-### Materiales y solicitudes
+### 1. Tareas, evidencias y supervisión
 
 ```text
-Registrar compra → Aumentar stock → Solicitar materiales → Enviar a aprobación
-                 → Aprobar → Reservar → Entregar → Confirmar recepción
+Asignar → Ejecutar → Reportar avance y adjuntar evidencias
+        → Revisar → Aprobar porcentaje o solicitar correcciones
 ```
 
-- **Registrar compra / material:** permite crear un producto o ingresar más unidades de uno existente, con cantidad, precio y referencia opcional de compra.
-- **Importar Excel:** permite ingresar varios materiales y relacionar las columnas del archivo con los campos del sistema.
-- **Solo catálogo:** crea la ficha del material sin existencias ni inversión.
-- **Actualizar material:** cambia nombre y stock mínimo. Las nuevas cantidades y precios se registran como ingresos para conservar el historial.
-- Al aprobar solicitudes se comprueba el stock disponible. La reserva compromete existencias y la entrega descuenta stock físico.
-- Aprobar no reserva automáticamente: la reserva sigue siendo una operación necesaria, y vuelve a comprobar la disponibilidad.
+El colaborador reporta el avance total que considera alcanzado. El revisor comprueba los criterios y archivos, y valida el porcentaje correspondiente. El 100 % se registra al aprobar la entrega final; el autor no aprueba su propio trabajo. Se conserva el historial de entregas, evidencias y decisiones.
 
-### Presupuesto e inversión
+La comprobación automática es orientativa: analiza la descripción y los metadatos de los archivos, no certifica visualmente el trabajo mostrado en una fotografía.
+
+En móvil se puede tomar una foto o elegir archivos desde la galería, revisar las miniaturas antes de enviar y consultar evidencias desde el detalle. Se admiten JPG, PNG, WebP, PDF y videos MP4/WebM, con los límites del formulario: hasta 10 archivos de 50 MB por entrega. La cámara y la subida real requieren una sesión válida y las capacidades del dispositivo.
+
+### 2. Inventario, compras y solicitudes
 
 ```text
-Presupuesto autorizado − Inversión registrada = Saldo disponible
-
-Solicitar ampliación → Revisión del administrador → Aprobar o rechazar
+Carga inicial o compra verificada → Stock del proyecto
+Solicitar → Aprobar → Reservar → Entregar → Confirmar recepción
+          → Registrar y verificar consumos o devoluciones → Cerrar pedido
 ```
 
-**La compra consume presupuesto y aumenta stock. La entrega al colaborador reduce stock, sin volver a contar la compra como gasto.** Las existencias iniciales se registran como inversión inicial del proyecto.
+- La aprobación de un pedido no reserva por sí sola las existencias.
+- La reserva compromete disponibilidad; la entrega descuenta stock físico y libera la reserva correspondiente.
+- **Disponible = stock físico − reservado.**
+- Las compras incluyen comprobante y verificación. La separación de funciones impide que el registrador apruebe su propia compra.
+- El sistema contempla entregas parciales, vales, confirmación de recepción, devoluciones y conciliación de consumos.
+- Las cargas Excel validan columnas, cantidades, precios y duplicados. Una operación transaccional fallida se revierte completa.
+- Los ajustes y traslados conservan sus decisiones e historial. Un traslado tiene solicitud, aprobación, despacho y recepción.
 
-Cada ingreso nuevo conserva su precio histórico. Si una compra supera el saldo disponible, se rechaza toda la operación y no se modifica el inventario. Una importación con varias filas también se revierte completa si no puede realizarse.
-
-El jefe solicita ampliaciones con importe y justificación. El administrador autorizado o el superadministrador las revisa; una aprobación aumenta el presupuesto una sola vez. La solicitud pendiente no aumenta el saldo.
-
-Los ingresos anteriores a esta funcionalidad pueden no tener precio histórico. Aparecen como **pendientes de valorizar**: el administrador registra el costo real y su sustento desde **Ver ingresos y costos**. Mientras haya costos pendientes, el saldo no se confirma y se bloquean nuevas compras.
-
-El balance muestra la inversión acumulada completa del proyecto; los filtros de fechas del reporte aplican al listado del período. Los importes actuales corresponden a materiales registrados, **no a un sistema contable de pagos**, servicios o mano de obra.
-
-### Documentos y versiones
+### 3. Presupuesto e inversión
 
 ```text
-Cargar documento → Elegir destinatarios → Consultar o descargar
-                → Habilitar corrección → Cargar nueva versión → Conservar historial
+Presupuesto autorizado − inversión registrada = saldo del proyecto
+Solicitar ampliación presupuestal → revisar → aprobar o rechazar
 ```
 
-Los documentos no se muestran automáticamente a todos. Se pueden seleccionar colaboradores del proyecto, todo el equipo actual u otros grupos de acceso disponibles, como un área o los responsables de aprobar materiales.
+La compra o carga inicial registra inversión y aumenta existencias. La entrega al colaborador no vuelve a contar ese importe como gasto. Los costos históricos se conservan; los ingresos antiguos sin precio requieren valorización y sustento.
 
-La opción de seleccionar todo el equipo incluye a los miembros actuales; no agrega automáticamente a quienes se incorporen después. Las versiones corregidas conservan el historial y requieren que la carga esté habilitada para los destinatarios.
+Una compra puede quedar bloqueada por presupuesto según su flujo de verificación. Los ingresos e importaciones también comprueban saldo e integridad antes de completarse. Una ampliación pendiente no aumenta el presupuesto; la aprobación autorizada lo modifica una sola vez.
 
-## Tecnologías y arquitectura
+**La ampliación de presupuesto y la ampliación de plazo son procesos distintos**, con responsables y reglas propios.
 
-| Componente | Tecnología |
+### 4. Cierre formal y fechas del proyecto
+
+```text
+Trabajo aprobado y pendientes resueltos → Solicitar cierre → En cierre
+    → Confirmación de todos los jefes activos → Proyecto cerrado
+    → Si hay observaciones: volver a En curso y resolver correcciones
+```
+
+El proyecto no se cierra automáticamente al llegar al 100 %, al alcanzar su fecha prevista ni mediante el selector general de estado.
+
+El panel **Cierre y fechas del proyecto** comprueba tareas, entregas, evidencias, pedidos de materiales, compras, devoluciones, consumos, reservas, ajustes, traslados y ampliaciones de plazo pendientes. Debe existir al menos una tarea completada; las canceladas no cuentan como trabajo terminado. Los saldos físicos no reservados no se borran: su conciliación y destino se documentan en el resultado final.
+
+Se registran por separado:
+
+| Fecha | Significado |
 | --- | --- |
-| Aplicación web | Next.js 16, React 19 y TypeScript |
-| Datos y autenticación | Supabase: PostgreSQL y Auth |
-| Archivos | Supabase Storage con controles de acceso |
-| Importación de materiales | ExcelJS |
+| Prevista original registrada | Línea base conservada por el sistema |
+| Prevista vigente | Plazo actual, incluidas ampliaciones aprobadas |
+| Terminación real del trabajo | Fecha declarada y confirmada por los jefes |
+| Confirmación final del cierre | Momento en que se completa la aprobación formal |
+
+La comparación indica terminación anticipada, puntual o con retraso. Una aprobación tardía no cambia la fecha real del trabajo. Los proyectos abiertos muestran su vencimiento según el día de Lima.
+
+Las ampliaciones de plazo requieren motivo, fecha propuesta y confirmación de todos los jefes. Se conservan el plazo original y las decisiones. Si cambian los jefes activos durante una solicitud, esta debe renovarse y recoger nuevas confirmaciones.
+
+Durante el cierre y después de cerrarlo se bloquean cambios operativos. Un jefe puede solicitar correcciones o reabrir con un motivo, conservando el historial. Los proyectos completados antes de incorporar esta función no se consideran automáticamente cierres confirmados; pueden requerir regularización.
+
+En proyectos anteriores, la fecha original registrada es la existente al instalar la migración; no se reconstruyen fechas históricas que no se hubieran guardado.
+
+### 5. Documentos y versiones
+
+```text
+Cargar → Definir destinatarios → Consultar o revisar
+       → Habilitar corrección → Cargar versión nueva → Conservar historial
+```
+
+Los documentos se comparten según sus destinatarios y permisos. Seleccionar todo el equipo incorpora a sus integrantes actuales, no automáticamente a quienes ingresen después. Las correcciones conservan versiones e identifican sus responsables.
+
+### 6. Notificaciones y correo
+
+Las notificaciones internas informan asignaciones, decisiones y confirmaciones pendientes. Las decisiones de cierre y ampliación de plazo también aparecen en **Mis pendientes**.
+
+El código incluye invitaciones por correo mediante **Supabase Auth + Resend**, avisos urgentes, convocatorias a reuniones y alertas por tareas retrasadas. No son funciones necesariamente activas en cada instalación: requieren migraciones, variables del servidor, dominio/remitente habilitado y configuración de redirecciones. Las alertas automáticas requieren además un trabajador programado.
+
+Una convocatoria envía un aviso con fecha y hora; no crea por sí sola un evento de calendario. Que Resend acepte un mensaje no demuestra su entrega en el buzón. Consultar [invitaciones](docs/correos-invitaciones.md) y [avisos y alertas](docs/avisos-y-alertas-correo.md).
+
+## Arquitectura y tecnologías
+
+| Componente | Tecnología del repositorio |
+| --- | --- |
+| Aplicación web | Next.js 16.4.6, React 19 y TypeScript |
+| Datos | PostgreSQL mediante Supabase; configuración local de PostgreSQL 17 |
+| Autenticación y sesión | Supabase Auth e integración SSR |
+| Archivos | Supabase Storage |
+| Importación de Excel | ExcelJS |
 | Diagramas | Mermaid |
-| Entorno compartido | Docker y Docker Compose |
-| Pruebas | Node Test Runner, TSX y PostgreSQL mediante PGlite |
+| Correo transaccional | Resend, invocado desde el servidor |
+| Entorno de ejecución | Node.js 24; Docker y Docker Compose |
+| Pruebas | Node Test Runner, TSX y PostgreSQL embebido con PGlite |
 
-La aplicación utiliza un **monolito modular**: cada área funcional reúne su interfaz, lógica de aplicación y acceso a datos. Las operaciones sensibles se verifican en el servidor y mediante funciones transaccionales y políticas RLS en Supabase.
+Las versiones declaradas se consultan en [package.json](package.json); [package-lock.json](package-lock.json) fija las dependencias instaladas.
+
+Se utiliza un **monolito modular**: las rutas de Next.js coordinan módulos funcionales, componentes de interfaz y acciones del servidor. Los módulos separan dominio, aplicación e infraestructura cuando corresponde; no todos presentan idéntica estructura de carpetas.
+
+```text
+Navegador: React + componentes responsivos
+    → Next.js: rutas, sesión y acciones del servidor
+        → Supabase: Auth, PostgreSQL/RPC, RLS y Storage
+        → Resend: envío de correo cuando está configurado
+```
 
 ```text
 src/
-├── app/                 Rutas y estilos de la aplicación
-├── components/          Componentes compartidos
-├── features/            Módulos funcionales
-└── lib/                 Configuración e integración con Supabase
+├── app/                  Rutas, layouts y estilos
+├── components/           Navegación y componentes compartidos
+├── features/             Módulos funcionales
+│   ├── workspace/        Contexto global, pantallas y carga de datos
+│   ├── projects/         Cierre formal, fechas y confirmaciones
+│   ├── tasks/            Entregas, evidencias y revisión
+│   ├── materials/        Inventario, pedidos y movimientos
+│   ├── purchases/        Compras y comprobantes
+│   └── ...               Administración, documentos, reportes y otros
+├── lib/supabase/          Clientes de navegador, servidor y administración
+└── proxy.ts              Renovación de sesión
 supabase/
-├── migrations/          Migraciones de base de datos
-└── *.sql                Scripts para ejecutar desde SQL Editor
-public/                  Recursos y plantillas descargables
-tests/                   Pruebas de lógica y flujos de PostgreSQL
-docs/                    Guías de configuración y funcionamiento
-Dockerfile               Imagen de desarrollo y aplicación compilada
-compose.yaml             Servicios Docker
+├── migrations/           Fuente oficial del esquema y reglas de negocio
+├── sql/                  Utilidades manuales de administración y diagnóstico
+├── seed.sql              Datos de semilla
+└── config.toml           Configuración local de Supabase
+tests/                    Pruebas de lógica, permisos y transacciones
+docs/                     Guías funcionales, técnicas y de validación
+public/plantillas/         Plantillas Excel descargables
+dist/                     Prototipo HTML original; no es la aplicación actual
+Dockerfile                Construcción de desarrollo y producción
+compose.yaml              Servicios Docker
 ```
 
-`dist/` conserva el prototipo HTML original. La aplicación actual está en `src/`.
+## Modelo de datos y seguridad
+
+Las entidades centrales incluyen organizaciones, miembros, roles, permisos, proyectos, equipos, tareas, entregas y evidencias; materiales, almacenes, saldos, solicitudes, compras y movimientos; documentos y versiones; notificaciones, auditoría y solicitudes de confirmación del proyecto.
+
+El modelo completo y sus relaciones se definen en [las migraciones](supabase/migrations/). El cierre añade `project_signoffs` y `project_signoff_votes`, vinculadas al proyecto, a sus jefes y a cada decisión.
+
+Las operaciones sensibles se comprueban en el servidor y en PostgreSQL mediante funciones RPC, restricciones, triggers y políticas **RLS**. Las transacciones evitan aplicar parcialmente una operación fallida. La auditoría y los historiales permiten seguir cambios y decisiones.
+
+La separación de funciones se aplica a procesos como revisión de tareas, compras y solicitudes de materiales. El cierre es diferente: exige unanimidad de los jefes activos, incluido quien lo solicitó; no exige que un jefe sea sustituido por un administrador ajeno al proyecto.
+
+Las claves privadas se utilizan únicamente en el servidor. Las credenciales de Supabase, Resend y del trabajador programado no deben publicarse en Git.
 
 ## Instalación y configuración
 
-### 1. Preparar Supabase
+### 1. Dependencias y variables
 
-Para una instalación nueva sigue [Conectar Supabase](docs/conectar-supabase.md): instala el esquema inicial, crea la cuenta de administrador en Authentication y vincúlala con la organización.
-
-Después aplica las mejoras funcionales en su orden numérico, desde los SQL **05 a 21**. El **12** requiere indicar el correo de la cuenta que será superadministrador; no lo ejecutes sin revisar ese dato. El **04** carga ejemplos y es opcional. El **03** contiene consultas de verificación.
-
-En una base existente, ejecuta únicamente los scripts pendientes. **No reinstales el esquema inicial sobre la base actual.** Los scripts numerados y sus migraciones equivalentes representan las mismas mejoras: elige un procedimiento y evita duplicar la instalación inicial o mezclar historiales sin reconciliarlos.
-
-Docker ejecuta la web; **no instala ni migra automáticamente Supabase**.
-
-### 2. Configurar variables de entorno
-
-Copia `.env.example` a `.env.local` en la raíz del proyecto:
+Requisitos: Node.js 24, npm, un proyecto Supabase y, opcionalmente, Docker Desktop con Compose.
 
 ```powershell
+npm ci
 Copy-Item .env.example .env.local
 ```
 
-Completa los valores:
-
-```dotenv
-NEXT_PUBLIC_SUPABASE_URL=https://TU_PROYECTO.supabase.co
-NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=TU_CLAVE_PUBLICA
-SUPABASE_SECRET_KEY=
-```
+Completar `.env.local` a partir de [.env.example](.env.example):
 
 | Variable | Uso |
 | --- | --- |
-| `NEXT_PUBLIC_SUPABASE_URL` | URL del proyecto Supabase |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Clave pública para conectar la web |
-| `SUPABASE_SECRET_KEY` | Clave privada del servidor, necesaria para registrar cuentas desde Administración |
+| `NEXT_PUBLIC_SUPABASE_URL` | URL pública del proyecto Supabase |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Clave pública para la conexión de la web |
+| `SUPABASE_SECRET_KEY` | Operaciones administrativas del servidor, como crear cuentas e invitaciones |
+| `RESEND_API_KEY` | Envío de correo transaccional |
+| `RESEND_FROM_EMAIL` | Remitente de correo; debe corresponder a la configuración del proveedor |
+| `NEXO_SITE_URL` | URL base usada para enlaces y redirecciones de correo; configurar la del entorno |
+| `CRON_SECRET` | Autorización del trabajador de alertas por correo |
 
-Las variables `NEXT_PUBLIC_*` son públicas y se incorporan a la compilación. **Nunca coloques la clave secreta en una variable con ese prefijo.** `.env.local` está excluido de Git y del contexto de construcción Docker.
+Las variables `NEXT_PUBLIC_*` se incorporan al cliente y a la compilación. **Nunca usar ese prefijo para una clave secreta o `service_role`.** Sin los servicios opcionales configurados, sus funciones pueden quedar deshabilitadas. Reiniciar el servidor o volver a desplegar después de cambiar variables.
 
-Si no configuras la clave secreta, puedes trabajar con cuentas existentes, pero el registro de nuevas cuentas desde Nexo estará deshabilitado. La contraseña de PostgreSQL no se utiliza como contraseña de ingreso a Nexo.
+### 2. Esquema y cuentas de Supabase
 
-## Ejecutar el proyecto
+La fuente oficial es [supabase/migrations/](supabase/migrations/), no los antiguos SQL numerados que algunas guías aún mencionan. Para una instalación nueva, aplicar las migraciones en orden de nombre/fecha mediante el flujo de Supabase utilizado por el equipo. Si se utiliza SQL Editor, ejecutar cada archivo completo y mantener un registro de lo aplicado.
 
-### Opción A: Docker
+En una base existente, identificar primero las migraciones pendientes. **No reinstalar el esquema inicial, ejecutar semillas ni cargar ejemplos sobre datos reales sin revisar su efecto.** No mezclar instalaciones manuales con un historial de CLI sin reconciliarlos.
 
-Requiere Docker Desktop con contenedores Linux. No necesitas instalar Node.js ni Next.js en la PC; la primera construcción descarga las dependencias dentro del contenedor.
+Migraciones recientes que deben verificarse para las últimas funciones:
 
-**Para probar la aplicación compilada:**
+| Archivo | Función |
+| --- | --- |
+| [20261127000000_email_invitations.sql](supabase/migrations/20261127000000_email_invitations.sql) | Invitaciones por correo |
+| [20261127010000_password_recovery_and_project_removal.sql](supabase/migrations/20261127010000_password_recovery_and_project_removal.sql) | Recuperación y retiro de integrantes |
+| [20261207000000_project_email_alerts.sql](supabase/migrations/20261207000000_project_email_alerts.sql) | Avisos y alertas por correo |
+| [20261209000000_project_inventory_isolation.sql](supabase/migrations/20261209000000_project_inventory_isolation.sql) | Independencia de inventarios por proyecto |
+| [20261210000000_project_formal_closure.sql](supabase/migrations/20261210000000_project_formal_closure.sql) | Cierre formal, confirmaciones y ampliaciones de plazo |
+
+Esta tabla no reemplaza las migraciones anteriores. La presencia del archivo en el repositorio no implica que esté aplicada en la base de datos utilizada por el equipo.
+
+Las utilidades manuales están en [supabase/sql/](supabase/sql/):
+
+- `02_crear_administrador.sql`: vincular una cuenta ya creada en Supabase Auth con la organización inicial.
+- `03_verificar_instalacion.sql`: consultas de diagnóstico.
+- `04_datos_ejemplo.sql`: ejemplos opcionales.
+- `12_activar_superadministrador.sql`: designar la cuenta de superadministración, después de revisar sus datos.
+
+Configurar también las URLs autorizadas de autenticación según el entorno. La contraseña de PostgreSQL no es la contraseña de un usuario de Nexo.
+
+Docker ejecuta la aplicación web: **no aplica automáticamente las migraciones de Supabase**.
+
+## Ejecución
+
+### Desarrollo con Node.js
 
 ```powershell
-docker compose --env-file .env.local up --build -d app
+npm run dev
 ```
 
-**Para desarrollar con recarga del código:**
+Abrir [http://localhost:3000](http://localhost:3000). Los usuarios deben estar creados y vinculados a la organización o proyecto. `/vista-previa` utiliza datos ilustrativos y no guarda operaciones reales.
+
+### Aplicación compilada con Docker
+
+```powershell
+docker compose --env-file .env.local up --build app
+```
+
+### Desarrollo con Docker
 
 ```powershell
 docker compose --env-file .env.local --profile desarrollo up --build desarrollo
 ```
 
-No ejecutes ambos servicios simultáneamente en el mismo puerto. Para cambiar de modo, detén primero el servicio anterior. Si cambian el código o las variables públicas, reconstruye la imagen de la aplicación compilada.
-
-Para detener los servicios:
+Elegir una modalidad a la vez: ambas utilizan por defecto el puerto 3000. Para detener:
 
 ```powershell
-docker compose --env-file .env.local down
+docker compose --env-file .env.local --profile desarrollo down
 ```
 
-Consulta la [guía de Docker](docs/docker.md) para compartir una imagen ya construida, sincronizar dependencias y probar desde otros equipos.
-
-### Opción B: Node.js
-
-Usa Node.js 24 y, desde la raíz del proyecto, ejecuta:
-
-```powershell
-npm ci
-npm run dev
-```
-
-En ambas opciones abre [http://localhost:3000](http://localhost:3000) e inicia sesión con una cuenta creada y vinculada a Nexo. La ruta `/vista-previa` permite recorrer las interfaces sin guardar datos.
+La configuración utiliza salida **standalone** de Next.js. El Dockerfile prepara el servidor compilado, los recursos estáticos y `public/`; `npm run start` no debe confundirse con el procedimiento de empaquetado standalone. Consultar [Docker](docs/docker.md) para compartir el entorno y acceder desde otro equipo.
 
 ## Pruebas y validación
+
+Comandos del repositorio:
 
 ```powershell
 npm run typecheck
@@ -245,39 +357,63 @@ npm test
 npm run build
 ```
 
-Las pruebas cubren permisos y alcance, tareas y revisión, materiales, inversión, ampliaciones, documentos, importación y persistencia de selección. Las pruebas de PostgreSQL usan PGlite y no modifican el proyecto remoto de Supabase.
+Si el entorno Windows impide crear los enlaces internos que utiliza Turbopack, se dispone de la alternativa de compilación con Webpack:
 
-**Última validación local:** 27 pruebas aprobadas y compilación standalone correcta. El contenedor Docker todavía debe validarse con su primera construcción en un equipo con Docker instalado.
+```powershell
+npm run build -- --webpack
+```
 
-Para probar con usuarios reales, utiliza cuentas separadas de administrador, jefe, colaborador y auditor. Si una cuenta conserva un rol de administrador adicional, sus permisos se suman y no representa una prueba válida de un rol restringido.
+**Validación relacionada con la evolución más reciente, 10 de diciembre de 2026:** 21 pruebas seleccionadas aprobadas y compilación de producción con Webpack correcta. No es un conteo de toda la suite. El panel de cierre se revisó visualmente en escritorio y a 390 px en la vista previa; sus reglas y confirmaciones se comprobaron con PostgreSQL en PGlite, no ejecutando cierres sobre la base remota.
 
-Sigue el recorrido de [pruebas piloto](docs/pruebas-piloto.md) y registra las incidencias con rol, proyecto, pasos y resultado esperado.
+Pruebas de referencia:
 
-## Documentación
-
-| Guía | Contenido |
+| Archivo | Comportamiento comprobado |
 | --- | --- |
-| [Supabase](docs/conectar-supabase.md) | Instalación inicial y conexión |
-| [Usuarios y asignaciones](docs/usuarios-y-asignaciones.md) | Cuentas, equipos y distribución de tareas |
-| [Permisos de proyectos](supabase/GUIA_PERMISOS_PROYECTOS.md) | Creación de proyectos y edición de permisos |
-| [Entregas de tareas](supabase/GUIA_ENTREGAS_TAREAS.md) | Evidencias, avances y supervisión |
-| [Materiales](supabase/GUIA_MATERIALES.md) | Excel, inventario y solicitudes |
-| [Inversión y presupuesto](supabase/GUIA_INVERSION_PRESUPUESTO.md) | Compras, balance y ampliaciones |
-| [Documentos](GUIA_DOCUMENTOS.md) | Destinatarios, archivos y versiones |
-| [Docker](docs/docker.md) | Ejecución y colaboración en otros equipos |
-| [Pruebas piloto](docs/pruebas-piloto.md) | Casos de prueba con cuentas reales |
+| [project-closure.test.ts](tests/project-closure.test.ts) | Fechas de Lima, pendientes, unanimidad, cierre, bloqueo, reapertura y ampliaciones |
+| [project-inventory-isolation.test.ts](tests/project-inventory-isolation.test.ts) | Almacenes propios, rechazo de cruces, saldos y traslado explícito |
+| [workspace-project-context.test.ts](tests/workspace-project-context.test.ts) | Selección del proyecto y filtrado del resumen, inventario y solicitudes |
+| [task-progress.test.ts](tests/task-progress.test.ts) | Avance aprobado y reglas de entrega y revisión |
+| [pending-actions.test.ts](tests/pending-actions.test.ts) | Pendientes, permisos y separación de funciones |
+| [purchase-voucher.test.ts](tests/purchase-voucher.test.ts) | Comprobantes, duplicados, verificación y reversión |
+| [workspace-selection.test.ts](tests/workspace-selection.test.ts) | Persistencia de selección y aislamiento entre organizaciones |
 
-Este README describe el funcionamiento actual. Algunas guías históricas conservan propuestas de etapas anteriores; para las mejoras recientes, consulta las guías funcionales y los SQL correspondientes.
+Las pruebas de PostgreSQL usan una base embebida y no modifican el Supabase remoto. Las pruebas de correo no envían mensajes reales. Para validar el uso real, seguir [pruebas piloto](docs/pruebas-piloto.md) y registrar cuentas, roles, proyecto, pasos, resultado esperado y resultado obtenido.
 
-## Alcance actual y siguientes pasos
+## Estado y limitaciones
 
-| Estado | Funcionalidad |
+| Situación | Estado que debe reflejar el informe |
 | --- | --- |
-| Disponible para pruebas | Proyectos, tareas, revisión manual, materiales, solicitudes, presupuesto, documentos, diagramas y reportes |
-| Orientativa | Comprobación automática de entregas; no sustituye la revisión de evidencias por una persona |
-| Preparada, deshabilitada | Interfaz de invitaciones por correo |
-| Pendiente de verificar | Construcción y ejecución del contenedor Docker |
-| Siguiente etapa | Pruebas con usuarios reales, corrección de incidencias y publicación de la aplicación |
-| Posterior | Dominio, configuración del servicio de correo y activación de invitaciones |
+| Gestión de proyectos, tareas, materiales y documentación | Implementada; requiere esquema y permisos configurados |
+| Selección global e inventario independiente | Implementados; verificar la migración de independencia en el entorno de entrega |
+| Cierre formal y ampliación de plazo | Implementados y probados; la activación en Supabase requiere aplicar su migración |
+| Experiencia móvil | Adaptaciones verificadas en navegador; probar cámara y subida real en dispositivos con sesión conectada |
+| Correo e invitaciones | Código implementado; disponibilidad condicionada por configuración y servicios externos |
+| Alertas automáticas por correo | Requieren trabajador programado y secreto del servidor |
+| Comprobación automática de evidencias | Orientativa; no reemplaza la revisión humana |
+| Inventarios históricos compartidos | Los casos ambiguos necesitan conciliación administrativa |
+| Proyectos antiguos marcados como completados | No equivalen a un cierre formal confirmado; pueden requerir regularización |
+| Docker y despliegue del equipo | Existen archivos de configuración; registrar por separado su construcción, ejecución y prueba en el entorno de entrega |
+| Alcance financiero | Seguimiento de inversión de materiales; no contabilidad completa ni procesamiento de pagos |
 
-Los colaboradores del desarrollo pueden usar Docker para trabajar con el mismo entorno. Los usuarios finales accederán desde el navegador a la URL donde se publique Nexo; no necesitarán instalar Docker.
+No se incluyen en este documento afirmaciones de aceptación por usuarios, uso en producción, métricas de mejora o resultados académicos que no hayan sido medidos por el equipo.
+
+## Documentación de apoyo
+
+| Documento | Contenido |
+| --- | --- |
+| [Cierre formal](docs/cierre-proyectos.md) | Activación, reglas, fechas y recorrido de demostración |
+| [Materiales](supabase/GUIA_MATERIALES.md) | Inventario, Excel, pedidos e independencia por proyecto |
+| [Entregas de tareas](supabase/GUIA_ENTREGAS_TAREAS.md) | Avances, evidencias y supervisión |
+| [Inversión y presupuesto](supabase/GUIA_INVERSION_PRESUPUESTO.md) | Balance, costos y ampliaciones presupuestales |
+| [Usuarios y asignaciones](docs/usuarios-y-asignaciones.md) | Cuentas, equipos y tareas |
+| [Permisos de proyectos](supabase/GUIA_PERMISOS_PROYECTOS.md) | Alcance y creación de proyectos |
+| [Modelo de permisos](docs/modelo-permisos.md) | Organización de autorizaciones |
+| [Documentos](GUIA_DOCUMENTOS.md) | Destinatarios y versiones |
+| [Invitaciones por correo](docs/correos-invitaciones.md) | Configuración y límites de las invitaciones |
+| [Avisos y alertas por correo](docs/avisos-y-alertas-correo.md) | Reuniones, avisos y trabajador programado |
+| [Supabase](docs/conectar-supabase.md) | Conexión y administración inicial; contrastar referencias históricas con `supabase/migrations/` |
+| [Docker](docs/docker.md) | Ejecución y colaboración entre equipos |
+| [Pruebas piloto](docs/pruebas-piloto.md) | Recorridos de validación con usuarios |
+| [Arquitectura](docs/arquitectura.md) | Contexto técnico; contrastar las reglas generales con las excepciones específicas del cierre descritas aquí |
+
+Los usuarios finales acceden desde el navegador a la URL publicada de Nexo; no necesitan instalar Node.js ni Docker.
