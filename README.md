@@ -200,6 +200,12 @@ El código incluye invitaciones por correo mediante **Supabase Auth + Resend**, 
 
 Una convocatoria envía un aviso con fecha y hora; no crea por sí sola un evento de calendario. Que Resend acepte un mensaje no demuestra su entrega en el buzón. Consultar [invitaciones](docs/correos-invitaciones.md) y [avisos y alertas](docs/avisos-y-alertas-correo.md).
 
+### 7. Inicio de sesión con Google
+
+El acceso con correo y contraseña puede complementarse con **Continuar con Google**, usando Supabase Auth. No existe registro público: Google verifica la identidad y Nexo comprueba el correo confirmado, la cuenta y el acceso autorizado. Una invitación vigente continúa en su aceptación explícita; el login no asigna roles ni proyectos.
+
+Se preparan `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` y `GOOGLE_AUTH_REDIRECT_URL` en el servidor. El proveedor debe habilitarse en Supabase; el comando `npm run auth:google:configure` permite configurarlo desde `.env.local` con un token personal administrativo. La admisión requiere la migración `20261210010000_google_login_access.sql`. Ver [configuración y pruebas de Google](docs/acceso-google.md). La prueba real queda pendiente de credenciales y configuración válidas.
+
 ## Arquitectura y tecnologías
 
 | Componente | Tecnología del repositorio |
