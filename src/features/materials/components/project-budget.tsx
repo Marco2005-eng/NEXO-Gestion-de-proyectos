@@ -108,7 +108,7 @@ export function ProjectBudget({
   const currentHistoryPage = Math.min(page, Math.max(1, Math.ceil(historyCount / size)));
 
   return (
-    <section className="panel project-budget">
+    <section id="balance-proyecto" className="panel project-budget" style={{scrollMarginTop:100}}>
       <div className="budget-heading">
         <div>
           <span className="eyebrow">INVERSIÓN DEL PROYECTO</span>

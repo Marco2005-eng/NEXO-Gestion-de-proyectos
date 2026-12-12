@@ -121,3 +121,13 @@ html .password-field .password-input .password-toggle:focus-visible{outline:2px 
 .request-products-summary{display:grid;gap:8px;min-width:160px;max-width:280px;white-space:normal;overflow-wrap:anywhere}.request-products-summary>div{display:grid;gap:3px}.request-products-summary strong{font-size:12px;font-weight:500;color:var(--text)}.request-products-summary small{font-size:11px;color:var(--muted)}.request-products-summary .text-link{font-size:11px;justify-self:start}
 .material-valuation{padding:24px 28px;border-top:1px solid var(--line);display:grid;gap:16px}.material-valuation .section-heading{margin:0;gap:12px;align-items:flex-start;flex-wrap:wrap}.material-valuation h3{font-size:15px}.material-valuation-entry{padding:16px;border:1px solid var(--line);border-radius:10px;display:grid;gap:14px}.material-valuation-entry p,.material-valuation details p{font-size:12px;color:var(--muted);line-height:1.7}.material-valuation-entry form{display:grid;grid-template-columns:minmax(140px,1fr) minmax(180px,2fr);gap:12px}.material-valuation-entry form label{display:grid;gap:8px;font-size:12px}.material-valuation-entry form button{justify-self:start;grid-column:1/-1}.material-valuation summary{cursor:pointer;font-size:13px}@media(max-width:650px){.material-valuation{padding:20px}.material-valuation-entry form{grid-template-columns:1fr}}
 .material-edit-tabs{display:flex;flex-wrap:wrap;gap:10px;padding:18px 28px;border-bottom:1px solid var(--line)}
+/* Los campos históricos comparten la apariencia de los editores del inventario. */
+.material-valuation-entry form label{min-width:0;color:var(--text);font-weight:500}
+.material-valuation-entry form input{box-sizing:border-box;width:100%;min-width:0;min-height:44px;padding:11px 12px;border:1px solid var(--line);border-radius:8px;background:var(--subtle);color:var(--text);font:inherit;line-height:1.5;caret-color:var(--accent)}
+.material-valuation-entry form input::placeholder{color:var(--muted);opacity:1;font-weight:400}
+.material-valuation-entry form input:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-color:var(--accent)}
+.material-valuation-entry form input:disabled{opacity:.65;cursor:wait}
+.material-valuation .section-heading>.button{flex-shrink:0}
+.material-valuation-entry>div>strong{display:block;font-size:13px;line-height:1.5}
+.material-valuation-entry form>.button{min-height:40px;margin-top:2px}
+@media(max-width:650px){.material-valuation-entry form input{font-size:16px}.material-valuation-entry form>.button{width:100%;justify-content:center;min-height:44px}}

@@ -29,7 +29,7 @@ import { TeamManagement } from '@/features/administration/components/team-manage
 import { label, date, money } from './labels';
 import { RequestNextStep } from '@/features/materials/components/request-next-step';
 import { ProjectMailPanel } from '@/features/project-mail/project-mail-panel';
-import { itemAccounting, requestStage, type RequestAction } from '@/features/materials/domain/request-guidance';
+import { itemAccounting, requestStage, requestGuidance, type RequestAction } from '@/features/materials/domain/request-guidance';
 const ReportWorkspace = dynamic(() => import('@/features/reports/report-workspace').then(module => module.ReportWorkspace));
 const DocumentWorkspace = dynamic(() => import('@/features/documents/document-workspace').then(module => module.DocumentWorkspace));
 const DiagramViewer = dynamic(() => import('./diagram-viewer').then(module => module.DiagramViewer));
@@ -93,7 +93,7 @@ export function Workspace({data,module='resumen'}:{data:WorkspaceData;module?:st
   const reviewCount=tasks.filter(t=>(projectFilter==='all'||t.project_id===projectFilter)&&taskReviewAccess(t,data).canReview).length;
   useEffect(() => {
     if (!ready) return;
-    const linkKey = JSON.stringify([module, org, reviewId, proyectoParam]);
+    const linkKey = JSON.stringify([module, org, reviewId, proyectoParam,params.get('almacen'),params.get('atender')]);
     if (openedDeepLink.current === linkKey) return;
     if (proyectoParam && proyectoParam!==projectFilter && data.projects.some(p => p.id === proyectoParam && p.organization_id === org)) {setProjectFilter(proyectoParam);return;}
     if (!reviewId) { openedDeepLink.current = linkKey; return; }
@@ -103,12 +103,20 @@ export function Workspace({data,module='resumen'}:{data:WorkspaceData;module?:st
         ? data.requests.find(r => r.id === reviewId && r.organization_id === org)
         : module === 'proyectos'
           ? data.projects.find(p => p.id === reviewId && p.organization_id === org)
-          : undefined;
-    if (!record) return;
+          : module === 'materiales' ? data.inventory.find(row=>row.material_id===reviewId && row.organization_id===org && (!params.get('almacen')||row.warehouse_id===params.get('almacen'))) : undefined;
+    if (!record) {openedDeepLink.current=linkKey;setToast({ok:false,message:'El registro de la alerta ya no está disponible o no tienes acceso.'});return;}
+    const targetProject=String(record.project_id??record.warehouse_project_id??(module==='proyectos'?record.id:'')??'');
+    if(targetProject && targetProject!==projectFilter){setProjectFilter(targetProject);return;}
     openedDeepLink.current = linkKey;
+    if(module==='solicitudes'&&['reservation_stale','returnable_overdue'].includes(params.get('atender')??'')){
+      const guide=requestGuidance(record,data);
+      const preferred=params.get('atender')==='returnable_overdue'?'return':'deliver';
+      const action=guide.actions.find(item=>item.id===preferred)??guide.actions.find(item=>!['cancel','reject'].includes(item.id));
+      if(action){requestAction(action.id,record);return;}
+    }
     setDetail(record);
     if (module === 'tareas') setReviewFocus(String(record.id));
-  }, [module, ready, reviewId, proyectoParam, projectFilter, data.tasks, data.requests, data.projects, org, setProjectFilter]);
+  }, [module, ready, reviewId, proyectoParam, projectFilter, data.tasks, data.requests, data.projects, data.inventory, params, org, setProjectFilter]);
   function openReview(task:Row){if(module==='tareas'){setDetail(task);setReviewFocus(String(task.id));}else {setProjectFilter(String(task.project_id));router.push((data.connected?'/tareas?revision=':'/vista-previa?modulo=tareas&revision=')+task.id);}}
   const scoped=({proyectos:projects,tareas:tasks.filter(t=>taskScope==='all'||(taskScope==='mine'?data.assignees.some(a=>a.task_id===t.id&&['responsible','collaborator'].includes(String(a.assignment_type))&&data.members.some(m=>m.id===a.member_id&&m.user_id===data.userId&&m.status==='active')):taskReviewAccess(t,data).canReview)),materiales:inventory,solicitudes:requests,aprobaciones:requests.filter(r=>['pending','approved','needs_changes','rejected'].includes(String(r.status_code))),documentos:data.documents.filter(d=>d.organization_id===org),diagramas:data.diagrams.filter(d=>projectIds.has(d.project_id)),reportes:data.summaries.filter(s=>s.organization_id===org)} as Record<string,Row[]>)[module]??[];
   const filtered=useMemo(()=>scoped.filter(row=>(status==='all'||String(row.status_code??row.availability_status)===status)&&(module!=='solicitudes'||requestStageFilter==='all'||String(requestStage(row.status_code))===requestStageFilter)&&(!['tareas','solicitudes','aprobaciones','documentos','diagramas'].includes(module)||projectFilter==='all'||row.project_id===projectFilter)&&Object.values(row).some(v=>String(v??'').toLocaleLowerCase('es').includes(query.toLocaleLowerCase('es')))),[scoped,status,projectFilter,query,module,requestStageFilter]);

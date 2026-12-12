@@ -7,9 +7,11 @@ import { Icon } from '@/components/shared/icon';
 import { KpiFilterBar } from '@/components/shared/kpi-filter-bar';
 import { useWorkspaceSelection } from '@/features/workspace/components/selection-provider';
 import { snoozeAlertAction } from '@/features/alerts/application/actions';
-import type { WorkspaceData } from '@/features/workspace/domain/types';
+import {hasGrant,type WorkspaceData} from '@/features/workspace/domain/types';
+import {alertTarget} from '../domain/alert-target';
 
 export interface SystemAlertItem {
+  rule_code?: string;
   alert_type: string;
   severity: 'critical' | 'warning';
   entity_type: string;
@@ -279,7 +281,7 @@ export function AlertsView({ data }: { data: WorkspaceData }) {
                         color: 'var(--text-main, #334155)',
                       }}
                     >
-                      {ALERT_TYPE_LABELS[alert.alert_type] || alert.alert_type}
+                      {ALERT_TYPE_LABELS[alert.rule_code??alert.alert_type] || alert.rule_code || alert.alert_type}
                     </span>
 
                     {alert.project_name && (
@@ -325,7 +327,8 @@ export function AlertsView({ data }: { data: WorkspaceData }) {
                   </button>
 
                   <Link
-                    href={alert.link || '#'}
+                    href={alertTarget(alert,!!data.platformAdmin||['material.purchase','material.manage_stock','organization.manage'].some(code=>hasGrant(data.grants,code,organizationId,alert.project_id??'',data.projects.find(p=>p.id===alert.project_id)?.area_id as string|null)))}
+                    onClick={()=>{if(alert.project_id)setSelectedProject(alert.project_id);}}
                     style={{
                       padding: '7px 14px',
                       borderRadius: 6,

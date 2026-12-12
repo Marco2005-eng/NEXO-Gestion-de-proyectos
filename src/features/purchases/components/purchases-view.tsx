@@ -39,7 +39,8 @@ export function PurchasesView({ data }: { data: WorkspaceData }) {
   const searchParams = useSearchParams();
   const targetPurchaseId = searchParams.get('id');
   const handledPurchaseIdRef = useRef<string | null>(null);
-  const { organizationId, projectId: selectedProject, setProjectId: setSelectedProject } = useWorkspaceSelection();
+  const handledIntakeRef=useRef('');
+  const { organizationId, projectId: selectedProject, setProjectId: setSelectedProject, ready:selectionReady } = useWorkspaceSelection();
 
   // Estados de vista y filtros
   const [selectedStatus, setSelectedStatus] = useState<string>('all');
@@ -171,6 +172,23 @@ export function PurchasesView({ data }: { data: WorkspaceData }) {
     setShowModal(true);
   };
 
+  useEffect(()=>{
+    if(!selectionReady||searchParams.get('registrar')!=='1')return;
+    const key=searchParams.toString();if(handledIntakeRef.current===key)return;
+    const project=String(searchParams.get('proyecto')??'');
+    const material=String(searchParams.get('material')??'');
+    const warehouse=String(searchParams.get('almacen')??'');
+    if(!orgProjects.some(p=>p.id===project)||!orgMaterials.some(m=>m.id===material)||!orgWarehouses.some(w=>w.id===warehouse&&w.project_id===project)){
+      handledIntakeRef.current=key;setFeedback({ok:false,msg:'El material o almacén de la alerta ya no está disponible en este proyecto.'});return;
+    }
+    if(selectedProject!==project){setSelectedProject(project);return;}
+    handledIntakeRef.current=key;handleOpenCreate();
+    setFormProject(project);setFormWarehouse(warehouse);
+    const chosen=orgMaterials.find(m=>m.id===material);
+    const stock=data.inventory.find(row=>row.material_id===material&&row.warehouse_id===warehouse);
+    setFormItems([{material_id:material,quantity:0,unit_cost:Number(stock?.unit_cost??chosen?.standard_cost??0)}]);
+  },[selectionReady,searchParams,selectedProject,orgProjects,orgMaterials,orgWarehouses]);
+
   // Abrir modal para subsanar
   const handleOpenEdit = (purchase: MaterialPurchase) => {
     setEditingPurchase(purchase);
@@ -205,12 +223,12 @@ export function PurchasesView({ data }: { data: WorkspaceData }) {
   };
 
   useEffect(() => {
-    if (!targetPurchaseId || handledPurchaseIdRef.current === targetPurchaseId) return;
-    const match = purchases.find(p => p.id === targetPurchaseId);
-    if (!match) return;
+    if (!selectionReady || !targetPurchaseId || handledPurchaseIdRef.current === targetPurchaseId) return;
+    const match = rawPurchases.find(p => p.id === targetPurchaseId && p.organization_id===organizationId);
+    if (!match) {handledPurchaseIdRef.current=targetPurchaseId;setFeedback({ok:false,msg:'La compra de la alerta ya no está disponible o no tienes acceso.'});return;}
     handledPurchaseIdRef.current = targetPurchaseId;
     setSelectedStatus('all');
-    setSelectedProject('all');
+    setSelectedProject(match.project_id||'all');
     setSearch(`${match.voucher_series}-${match.voucher_number}`);
     if (
       match.status === 'draft' ||
@@ -220,7 +238,7 @@ export function PurchasesView({ data }: { data: WorkspaceData }) {
       handleOpenEdit(match);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [purchases, targetPurchaseId]);
+  }, [purchases, targetPurchaseId, selectionReady]);
 
   const updateNewMaterial=(index:number,field:'sku'|'name'|'unit'|'kind',value:string)=>setFormItems(items=>items.map((item,i)=>i===index&&item.new_material?{...item,new_material:{...item.new_material,[field]:value}}:item));
 

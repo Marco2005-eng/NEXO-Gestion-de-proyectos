@@ -37,7 +37,7 @@ export function MaterialValuation({data,projectId,sku}:{data:WorkspaceData;proje
   <div className="section-heading"><div><h3 id="material-valuation-title">Ingresos históricos del material</h3><p className="form-help">Completa los precios pendientes del Excel o de registros anteriores. Cada ingreso conserva su fecha y cantidad; el precio actual de la ficha es una referencia diferente.</p></div><button type="button" className="button secondary small" disabled={loading||!!busy} onClick={()=>setReload(value=>value+1)}>Actualizar ingresos</button></div>
   {error&&<p className="notice" role="alert">{error}</p>}{message&&<p className="notice" role="status">{message}</p>}
   {!canRead?<p className="form-help">Un administrador con acceso al balance puede consultar y valorizar los ingresos históricos.</p>:loading?<p role="status">Consultando ingresos…</p>:<>
-   {!error&&<p><strong>{pending.length} ingresos pendientes de valorizar</strong> en este proyecto.</p>}
+   {!error&&<p><strong>{pending.length} {pending.length===1?'ingreso pendiente':'ingresos pendientes'} de valorizar</strong> en este proyecto.</p>}
    {!canValue&&pending.length>0&&<p className="notice">La valorización requiere un administrador autorizado para gestionar el presupuesto.</p>}
    {pending.map(row=><article className="material-valuation-entry" key={String(row.id)}>
     <div><strong>{date(row.date)} · {row.type==='initial'?'Stock inicial':'Compra'}</strong><p>{row.quantity} {row.unit} · {row.warehouse}</p></div>

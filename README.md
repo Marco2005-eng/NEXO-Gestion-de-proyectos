@@ -444,3 +444,9 @@ Excel genera un archivo `.xlsx` con hojas Información y Datos, valores numéric
 ### Valorización de ingresos importados desde inventario
 
 En Inventario y kardex → Actualizar material → **Precios históricos / Excel** se consultan los ingresos del material en el proyecto seleccionado. Cada ingreso pendiente muestra fecha, cantidad y almacén y permite a un administrador autorizado registrar su precio unitario histórico y sustento. La operación utiliza `budget.value`, conserva los permisos y controles del balance y no modifica las existencias. No asume que el precio actual de referencia coincida con una compra antigua ni sobrescribe ingresos ya valorizados. No requiere una nueva migración si el balance de presupuesto ya está instalado.
+
+### Atender alertas desde su registro
+
+El botón **Atender** lleva al registro y proyecto de la alerta. Stock bajo abre una compra/reposición con el material y almacén seleccionados y la cantidad pendiente de indicar; si el usuario no tiene permiso de compras, abre la ficha del inventario. Las tareas abren su detalle o revisión, las solicitudes abren la acción disponible según su estado y permisos, las compras pendientes quedan localizadas por comprobante y los documentos abren su detalle. Presupuesto al límite lleva al balance del proyecto. No se ejecuta ninguna corrección ni aprobación al navegar; el usuario completa y confirma la operación. Los enlaces no reemplazan la validación de permisos del servidor.
+
+Los destinos se validan en `tests/alert-target.test.ts`, junto con las pruebas de selección de proyecto y acciones permitidas de solicitudes. No requiere una nueva migración.
