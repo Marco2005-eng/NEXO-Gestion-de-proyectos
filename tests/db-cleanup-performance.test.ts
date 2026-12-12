@@ -33,7 +33,23 @@ test('bd: todas las migraciones aplican limpiamente con índices y vista optimiz
     const overloads = await db.query<{ count: string }>(
       "select count(*) as count from pg_proc where proname = 'log_audit_event'"
     );
-    assert.equal(Number(overloads.rows[0].count), 1, 'Solo debe existir 1 firma de log_audit_event');
+    assert.equal(Number(overloads.rows[0].count), 2, 'Firma canónica y adaptador para operaciones antiguas');
+
+    const actor = '11111111-1111-4111-8111-111111111111';
+    const spoofed = '22222222-2222-4222-8222-222222222222';
+    await db.query("insert into auth.users(id,email) values ($1,'audit@test.invalid'),($2,'other@test.invalid')", [actor, spoofed]);
+    const org = (await db.query<{id:string}>("select private.bootstrap_organization('Audit compatibility','audit-compatibility',$1) id", [actor])).rows[0].id;
+    await db.query("select set_config('request.jwt.claim.sub',$1,false)", [actor]);
+    await db.exec('set role authenticated');
+    const legacy = (await db.query<{id:string}>(
+      "select public.log_audit_event($1::uuid,$2::uuid,'task',$3::uuid,'submit_review','pending','in_review',null,'{\"requested_progress\":100}'::jsonb) id",
+      [org, spoofed, actor]
+    )).rows[0].id;
+    const event = (await db.query<{actor_id:string;metadata:{requested_progress:number}}>('select actor_id,metadata from audit_events where id=$1',[legacy])).rows[0];
+    assert.equal(event.actor_id, actor, 'El argumento antiguo no puede suplantar al actor autenticado');
+    assert.equal(event.metadata.requested_progress, 100);
+    await assert.rejects(db.query("select public.log_audit_event($1::uuid,$2::uuid,'task',$3::uuid,'reject','in_review','needs_changes','corto','{}'::jsonb)",[org,spoofed,actor]), /al menos 10 caracteres/);
+    await db.exec('reset role');
 
     const indexes = await db.query<{ indexname: string }>(
       `select indexname from pg_indexes
