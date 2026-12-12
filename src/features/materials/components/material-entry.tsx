@@ -5,6 +5,7 @@ import { Dialog } from '@/features/workspace/components/dialog';
 import { hasGrant, type Row, type WorkspaceData } from '@/features/workspace/domain/types';
 import { mutateWorkspace } from '@/features/workspace/application/actions';
 import { Icon } from '@/components/shared/icon';
+import { MaterialValuation } from './material-valuation';
 
 export function MaterialEntry({
   data,
@@ -42,6 +43,7 @@ export function MaterialEntry({
   const [project, setProject] = useState(initialProject);
   const [warehouse, setWarehouse] = useState(String(editing?.warehouse_id ?? ''));
   const [query, setQuery] = useState('');
+  const [editTab,setEditTab]=useState<'details'|'history'>('details');
   const [material, setMaterial] = useState(String(editing?.material_id ?? ''));
   const [unit, setUnit] = useState('');
   const [customUnit, setCustomUnit] = useState('');
@@ -65,7 +67,10 @@ export function MaterialEntry({
         if (!busy) onClose();
       }}
     >
+      {editing&&<div className="material-edit-tabs" role="group" aria-label="Actualizar material"><button type="button" className={'button small '+(editTab==='details'?'primary':'secondary')} aria-pressed={editTab==='details'} onClick={()=>setEditTab('details')}>Ficha del material</button><button type="button" className={'button small '+(editTab==='history'?'primary':'secondary')} aria-pressed={editTab==='history'} onClick={()=>setEditTab('history')}>Precios históricos / Excel</button></div>}
       <form
+        hidden={!!editing&&editTab!=='details'}
+        style={editing&&editTab!=='details'?{display:'none'}:undefined}
         className="editor-form"
         onSubmit={async e => {
           e.preventDefault();
@@ -405,6 +410,7 @@ export function MaterialEntry({
           </button>
         </div>
       </form>
+      {editing && chosen && editTab==='history' && <MaterialValuation data={data} projectId={project} sku={String(chosen.sku)}/>}
     </Dialog>
   );
 }

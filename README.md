@@ -440,3 +440,7 @@ Para habilitar el alta desde compras en una base existente, aplicar `20261212010
 En Reportes, seleccionar el tipo, proyecto y filtros y usar **Exportar Excel**, **Exportar PDF** o **Exportar CSV**. Se exportan todas las filas filtradas, no solo la página visible, respetando el permiso `report.export` de cada proyecto incluido. La exportación se deshabilita mientras se cargan datos, si existen errores, si el período es inválido o si no hay filas.
 
 Excel genera un archivo `.xlsx` con hojas Información y Datos, valores numéricos editables, encabezados fijos y autofiltro. El PDF incluye contexto del reporte, filtros, fecha de generación en Lima, tabla paginada y numeración de páginas. Estas exportaciones no requieren una migración nueva. Se validan con `tests/report-export.test.ts` y `tests/report-rows.test.ts`.
+
+### Valorización de ingresos importados desde inventario
+
+En Inventario y kardex → Actualizar material → **Precios históricos / Excel** se consultan los ingresos del material en el proyecto seleccionado. Cada ingreso pendiente muestra fecha, cantidad y almacén y permite a un administrador autorizado registrar su precio unitario histórico y sustento. La operación utiliza `budget.value`, conserva los permisos y controles del balance y no modifica las existencias. No asume que el precio actual de referencia coincida con una compra antigua ni sobrescribe ingresos ya valorizados. No requiere una nueva migración si el balance de presupuesto ya está instalado.
