@@ -309,6 +309,7 @@ Migraciones recientes que deben verificarse para las últimas funciones:
 | [20261207000000_project_email_alerts.sql](supabase/migrations/20261207000000_project_email_alerts.sql) | Avisos y alertas por correo |
 | [20261209000000_project_inventory_isolation.sql](supabase/migrations/20261209000000_project_inventory_isolation.sql) | Independencia de inventarios por proyecto |
 | [20261210000000_project_formal_closure.sql](supabase/migrations/20261210000000_project_formal_closure.sql) | Cierre formal, confirmaciones y ampliaciones de plazo |
+| [20261212010000_purchase_material_intake.sql](supabase/migrations/20261212010000_purchase_material_intake.sql) | Registro unificado de ingresos: alta de materiales y compra en una transacción |
 
 Esta tabla no reemplaza las migraciones anteriores. La presencia del archivo en el repositorio no implica que esté aplicada en la base de datos utilizada por el equipo.
 
@@ -423,3 +424,13 @@ No se incluyen en este documento afirmaciones de aceptación por usuarios, uso e
 | [Arquitectura](docs/arquitectura.md) | Contexto técnico; contrastar las reglas generales con las excepciones específicas del cierre descritas aquí |
 
 Los usuarios finales acceden desde el navegador a la URL publicada de Nexo; no necesitan instalar Node.js ni Docker.
+
+### Ingresos de materiales: compras y reposiciones
+
+Desde Inventario → **Registrar ingreso**, o desde **Ingresos** en el menú, se registran compras y reposiciones con su comprobante en un solo módulo. El selector permite elegir una ficha existente o crear un material con código, nombre, unidad y clasificación. Para un material existente se sugiere el costo del almacén seleccionado o, si no existe, el costo de referencia del catálogo; siempre es editable según el comprobante. La cantidad corresponde únicamente al ingreso nuevo.
+
+La ficha nueva y la compra se guardan en una transacción: si falla el registro, no queda un material creado parcialmente. Crear materiales requiere permiso de catálogo. Guardar un borrador o enviar a verificación no aumenta existencias: la aprobación independiente de la compra registra el movimiento y el costo. Una reposición conserva su comprobante, cantidad y precio, sin reemplazar compras anteriores. Los reintentos del mismo formulario no duplican el ingreso.
+
+La opción **Existencias previas / stock inicial** del mismo módulo se reserva para materiales que ya estaban en el almacén antes del uso del sistema. No debe emplearse para cargar una compra que se verificará después. El Kardex conserva los movimientos iniciales y las compras verificadas por almacén/proyecto.
+
+Para habilitar el alta desde compras en una base existente, aplicar `20261212010000_purchase_material_intake.sql` después de las migraciones anteriores y desplegar el código. Validación: `tests/material-intake.test.ts` cubre alta atómica, autorización, comprobante obligatorio, reintentos, verificación independiente, reposición e inventarios por proyecto. Las pruebas locales no acreditan que la migración esté aplicada en Supabase remoto.

@@ -5,6 +5,8 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Icon } from '@/components/shared/icon';
 import { Dialog } from '@/features/workspace/components/dialog';
 import { useWorkspaceSelection } from '@/features/workspace/components/selection-provider';
+import { MaterialEntry } from '@/features/materials/components/material-entry';
+import { hasGrant } from '@/features/workspace/domain/types';
 import type { WorkspaceData } from '@/features/workspace/domain/types';
 import type { MaterialPurchase, MaterialPurchaseItem } from '../domain/types';
 import {
@@ -19,6 +21,7 @@ interface FormItem {
   material_id: string;
   quantity: number;
   unit_cost: number;
+  new_material?: {sku:string;name:string;unit:string;kind:string};
 }
 
 const STATUS_LABELS: Record<string, { label: string; bg: string; color: string }> = {
@@ -45,6 +48,8 @@ export function PurchasesView({ data }: { data: WorkspaceData }) {
   const [isPending, startTransition] = useTransition();
 
   // Estados de modales
+  const [initialStock, setInitialStock] = useState(false);
+  const [clientToken, setClientToken] = useState('');
   const [showModal, setShowModal] = useState<boolean>(false);
   const [editingPurchase, setEditingPurchase] = useState<MaterialPurchase | null>(null);
   const [promptAction, setPromptAction] = useState<{
@@ -147,6 +152,7 @@ export function PurchasesView({ data }: { data: WorkspaceData }) {
   // Abrir modal de nueva compra
   const handleOpenCreate = () => {
     setEditingPurchase(null);
+    setClientToken(crypto.randomUUID());
     const project = selectedProject !== 'all' ? selectedProject : String(orgProjects[0]?.id ?? '');
     setFormProject(project);
     setFormWarehouse(String(orgWarehouses.find(w => w.project_id === project)?.id ?? ''));
@@ -157,7 +163,7 @@ export function PurchasesView({ data }: { data: WorkspaceData }) {
     setFormSupplierName('');
     setFormSupplierRuc('');
     setFormItems([
-      { material_id: (orgMaterials[0]?.id as string) || '', quantity: 1, unit_cost: 0 },
+      { material_id: '', quantity: 1, unit_cost: 0 },
     ]);
     setVoucherFile(null);
     setExistingFilePath(null);
@@ -188,7 +194,7 @@ export function PurchasesView({ data }: { data: WorkspaceData }) {
       );
     } else {
       setFormItems([
-        { material_id: (orgMaterials[0]?.id as string) || '', quantity: 1, unit_cost: 0 },
+        { material_id: '', quantity: 1, unit_cost: 0 },
       ]);
     }
 
@@ -216,8 +222,14 @@ export function PurchasesView({ data }: { data: WorkspaceData }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [purchases, targetPurchaseId]);
 
+  const updateNewMaterial=(index:number,field:'sku'|'name'|'unit'|'kind',value:string)=>setFormItems(items=>items.map((item,i)=>i===index&&item.new_material?{...item,new_material:{...item.new_material,[field]:value}}:item));
+
   // Guardar compra (borrador o envío)
   const handleSavePurchase = async (submit: boolean) => {
+    if (!data.connected) {
+      setFeedback({ok:false,msg:'Esta es una vista previa. Inicia sesión para registrar ingresos.'});
+      return;
+    }
     if (!organizationId) {
       setFeedback({ ok: false, msg: 'Selecciona una organización de trabajo.' });
       return;
@@ -238,7 +250,7 @@ export function PurchasesView({ data }: { data: WorkspaceData }) {
       setFeedback({ ok: false, msg: 'El RUC debe tener exactamente 11 dígitos numéricos.' });
       return;
     }
-    if (formItems.some(it => !it.material_id || it.quantity <= 0 || it.unit_cost <= 0)) {
+    if (formItems.some(it => (!it.material_id && !it.new_material) || (it.new_material && (!it.new_material.sku.trim() || !it.new_material.name.trim() || !it.new_material.unit.trim())) || !Number.isFinite(it.quantity) || !Number.isFinite(it.unit_cost) || it.quantity <= 0 || it.unit_cost <= 0)) {
       setFeedback({
         ok: false,
         msg: 'Todos los ítems deben tener material, cantidad (>0) y costo unitario (>0).',
@@ -291,8 +303,10 @@ export function PurchasesView({ data }: { data: WorkspaceData }) {
         voucher_file_path: filePath,
         voucher_file_sha256: fileHash,
         submit,
+        client_token: editingPurchase ? undefined : clientToken,
         items: formItems.map(it => ({
-          material_id: it.material_id,
+          material_id: it.material_id || undefined,
+          new_material: it.new_material,
           quantity: Number(it.quantity),
           unit_cost: Number(it.unit_cost),
         })),
@@ -360,16 +374,17 @@ export function PurchasesView({ data }: { data: WorkspaceData }) {
       <header className="page-heading">
         <div>
           <span className="eyebrow">MATERIALES</span>
-          <h1>Compras con Comprobante</h1>
+          <h1>Ingresos de materiales</h1>
           <p>
-            Entrada formal a almacén con sustento digital, validación tributaria y verificación en dos pasos.
+            Registra compras y reposiciones con su comprobante. El stock se suma cuando se aprueba la verificación.
           </p>
         </div>
 
         <div className="page-actions">
+          {orgProjects.some(p => hasGrant(data.grants,'material.manage_stock',organizationId,String(p.id),p.area_id as string|null) && hasGrant(data.grants,'material.manage_catalog',organizationId,String(p.id),p.area_id as string|null)) && <button type="button" className="button secondary" onClick={()=>setInitialStock(true)}>Existencias previas / stock inicial</button>}
           <button type="button" className="button primary" onClick={handleOpenCreate}>
             <Icon name="plus" size={17} />
-            <span>Registrar compra</span>
+            <span>Registrar compra o reposición</span>
           </button>
         </div>
       </header>
@@ -798,18 +813,21 @@ export function PurchasesView({ data }: { data: WorkspaceData }) {
         </div>
       )}
 
+      {initialStock && <MaterialEntry data={data} organizationId={organizationId} projectId={selectedProject} onClose={()=>setInitialStock(false)} onSaved={()=>{setInitialStock(false);router.refresh();}}/>}
       {/* Modal de Registro / Edición de Compra */}
       {showModal && (
         <Dialog
           title={
             editingPurchase
               ? `Subsanar Compra ${editingPurchase.voucher_series}-${editingPurchase.voucher_number}`
-              : 'Registrar Compra con Comprobante'
+              : 'Registrar compra o reposición'
           }
           wide
           onClose={() => !isPending && !uploadingFile && setShowModal(false)}
         >
           <div className="editor-form">
+            {feedback && !feedback.ok && <p className="notice" role="alert">{feedback.msg}</p>}
+            <p className="notice">Compra o reposición: registra solo la cantidad que estás ingresando y adjunta el comprobante nuevo. Se conservará cada ingreso en el historial; el stock no cambia hasta aprobarlo.</p>
             <div className="form-grid">
               <div className="form-section-header full">
                 <span className="request-step">01</span>
@@ -943,7 +961,7 @@ export function PurchasesView({ data }: { data: WorkspaceData }) {
                     setFormItems([
                       ...formItems,
                       {
-                        material_id: (orgMaterials[0]?.id as string) || '',
+                        material_id: '',
                         quantity: 1,
                         unit_cost: 0,
                       },
@@ -961,13 +979,18 @@ export function PurchasesView({ data }: { data: WorkspaceData }) {
                       <label>
                         <span>Material</span>
                         <select
-                          value={item.material_id}
+                          value={item.new_material?'new':item.material_id}
                           onChange={e => {
                             const copy = [...formItems];
-                            copy[idx].material_id = e.target.value;
+                            const id=e.target.value;
+                            const chosen=orgMaterials.find(m=>m.id===id);
+                            const stock=data.inventory.find(r=>r.material_id===id && r.warehouse_id===formWarehouse);
+                            copy[idx]={...copy[idx],material_id:id==='new'?'':id,new_material:id==='new'?{sku:'',name:'',unit:'unidad',kind:'consumable'}:undefined,unit_cost:Number(stock?.unit_cost??chosen?.standard_cost??0)};
                             setFormItems(copy);
                           }}
                         >
+                          <option value="" disabled>Selecciona un material</option>
+                          {hasGrant(data.grants,'material.manage_catalog',organizationId,formProject,orgProjects.find(p=>p.id===formProject)?.area_id as string|null) && <option value="new">+ Crear material nuevo</option>}
                           {orgMaterials.map(m => (
                             <option key={m.id as string} value={m.id as string}>
                               {m.name as string} ({m.unit_of_measure as string})
@@ -1020,6 +1043,14 @@ export function PurchasesView({ data }: { data: WorkspaceData }) {
                         </button>
                       )}
                     </div>
+                    {item.new_material ? <div className="purchase-new-material">
+                      <p className="form-help full">Se creará la ficha al guardar. Las existencias ingresarán cuando se verifique la compra.</p>
+                      <label>Código / SKU<input required maxLength={40} value={item.new_material.sku} onChange={e=>updateNewMaterial(idx,'sku',e.target.value)}/></label>
+                      <label>Nombre del material<input required maxLength={200} value={item.new_material.name} onChange={e=>updateNewMaterial(idx,'name',e.target.value)}/></label>
+                      <label>Unidad de medida<select value={['unidad','metro','caja','paquete','kilogramo'].includes(item.new_material.unit)?item.new_material.unit:'other'} onChange={e=>updateNewMaterial(idx,'unit',e.target.value==='other'?'':e.target.value)}>{['unidad','metro','caja','paquete','kilogramo'].map(unit=><option key={unit} value={unit}>{unit[0].toUpperCase()+unit.slice(1)}</option>)}<option value="other">Otra…</option></select></label>
+                      {!['unidad','metro','caja','paquete','kilogramo'].includes(item.new_material.unit) && <label>Otra unidad<input required maxLength={40} value={item.new_material.unit} onChange={e=>updateNewMaterial(idx,'unit',e.target.value)} placeholder="Ej.: litro, rollo…"/></label>}
+                      <label>Clasificación<select value={item.new_material.kind} onChange={e=>updateNewMaterial(idx,'kind',e.target.value)}><option value="consumable">Consumible</option><option value="returnable">Equipo o herramienta retornable</option></select></label>
+                    </div> : item.material_id && <p className="form-help">Código: {String(orgMaterials.find(m=>m.id===item.material_id)?.sku??'')} · Clasificación: {orgMaterials.find(m=>m.id===item.material_id)?.material_kind==='returnable'?'Retornable':'Consumible'}. Precio sugerido editable: confirma el costo con tu comprobante. La cantidad corresponde solo a este ingreso.</p>}
                   </div>
                 ))}
 

@@ -2,6 +2,7 @@ import {WorkspaceSelectionProvider} from '@/features/workspace/components/select
 import { AppShell } from '@/components/layout/app-shell';
 import { Workspace } from '@/features/workspace/components/workspace';
 import { previewData } from '@/features/workspace/infrastructure/preview-data';
+import { PurchasesView } from '@/features/purchases/components/purchases-view';
 export default async function Preview({searchParams}:{searchParams:Promise<{modulo?:string}>}) {
   const {modulo}=await searchParams;
   return (
@@ -13,7 +14,7 @@ export default async function Preview({searchParams}:{searchParams:Promise<{modu
         grants={previewData.grants}
         organizations={previewData.organizations}
       >
-        <Workspace key={modulo ?? 'resumen'} data={previewData} module={modulo ?? 'resumen'} />
+        {modulo==='materiales/compras'?<PurchasesView data={previewData}/>:<Workspace key={modulo ?? 'resumen'} data={previewData} module={modulo ?? 'resumen'} />}
       </AppShell>
     </WorkspaceSelectionProvider>
   );

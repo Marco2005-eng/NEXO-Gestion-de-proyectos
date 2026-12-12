@@ -8,7 +8,7 @@ import type { MutationResult } from '@/features/workspace/application/actions';
 export async function savePurchaseAction(payload: Record<string, unknown>): Promise<MutationResult & { id?: string }> {
   try {
     const { client } = await requireUser();
-    const { data, error } = await client.rpc('nexo_save_purchase', { p_payload: payload });
+    const { data, error } = await client.rpc('nexo_save_material_intake', { p_payload: payload });
 
     if (error) {
       return { ok: false, message: error.message };

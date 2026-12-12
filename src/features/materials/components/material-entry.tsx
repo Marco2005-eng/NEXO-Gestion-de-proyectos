@@ -43,6 +43,8 @@ export function MaterialEntry({
   const [warehouse, setWarehouse] = useState(String(editing?.warehouse_id ?? ''));
   const [query, setQuery] = useState('');
   const [material, setMaterial] = useState(String(editing?.material_id ?? ''));
+  const [unit, setUnit] = useState('');
+  const [customUnit, setCustomUnit] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [token] = useState(() => crypto.randomUUID());
@@ -233,16 +235,23 @@ export function MaterialEntry({
                 <span>
                   Unidad de medida <span className="required">*</span>
                 </span>
-                <input
-                  name="unit"
-                  required={!chosen}
-                  defaultValue={String(chosen?.unit_of_measure ?? '')}
-                  key={'unit' + material}
-                  disabled={!!chosen}
-                  placeholder="Unidad, metro, caja…"
-                  maxLength={40}
-                />
+                {chosen ? <input value={String(chosen.unit_of_measure ?? '')} disabled /> : (
+                  <select name={unit === 'other' ? undefined : 'unit'} value={unit} required onChange={e => setUnit(e.target.value)}>
+                    <option value="" disabled>Selecciona una unidad</option>
+                    <option value="unidad">Unidad</option>
+                    <option value="metro">Metro</option>
+                    <option value="caja">Caja</option>
+                    <option value="paquete">Paquete</option>
+                    <option value="kilogramo">Kilogramo</option>
+                    <option value="other">Otra…</option>
+                  </select>
+                )}
               </label>
+
+              {!chosen && unit === 'other' && <label>
+                <span>Otra unidad de medida <span className="required">*</span></span>
+                <input name="unit" value={customUnit} onChange={e => setCustomUnit(e.target.value)} required pattern=".*\S.*" maxLength={40} placeholder="Ej.: litro, rollo, juego…" />
+              </label>}
 
               <label>
                 <span>Clasificación</span>

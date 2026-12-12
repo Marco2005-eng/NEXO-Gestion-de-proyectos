@@ -34,7 +34,7 @@ const ROUTE_TITLES: Record<string, string> = {
   '/alertas': 'Alertas',
   '/reportes': 'Reportes',
   '/materiales': 'Inventario y kardex',
-  '/materiales/compras': 'Compras',
+  '/materiales/compras': 'Ingresos',
   '/solicitudes': 'Solicitudes y salidas',
   '/aprobaciones': 'Aprobaciones',
   '/materiales/devoluciones': 'Devoluciones',
@@ -321,7 +321,7 @@ export function AppShell({
                 onClick={() => setOpen(false)}
               >
                 <Icon name="download" size={17} />
-                <span>Compras</span>
+                <span>Ingresos</span>
               </Link>
 
               <Link
