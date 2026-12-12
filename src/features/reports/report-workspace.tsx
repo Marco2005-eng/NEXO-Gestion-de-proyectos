@@ -7,6 +7,7 @@ import {Pagination} from '@/features/workspace/components/pagination';
 import {label, money} from '@/features/workspace/components/labels';
 import {loadReport} from './application/load-report';
 import {buildReport, reportCsv, type ReportKind} from './domain/report-rows';
+import type {ReportExport} from './domain/export-report';
 
 type ReportGroupId = 'budget' | 'projects' | 'materials' | 'audit';
 
@@ -96,6 +97,8 @@ export function ReportWorkspace({
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
+  const [exporting,setExporting]=useState<'xlsx'|'pdf'|null>(null);
+  const [exportError,setExportError]=useState('');
 
   const [query, setQuery] = useState('');
   const [from, setFrom] = useState('');
@@ -193,6 +196,32 @@ export function ReportWorkspace({
     a.download = 'nexo-' + kind + '-' + new Date().toISOString().slice(0, 10) + '.csv';
     a.click();
     URL.revokeObjectURL(url);
+  }
+
+  async function downloadDocument(format:'xlsx'|'pdf') {
+    if(!exportAllowed||exporting)return;
+    setExporting(format);setExportError('');
+    try {
+      const generatedAt=new Date();
+      const context:ReportExport={
+        title:kinds.find(([id])=>id===kind)?.[1]??kind,
+        organization:String(data.organizations.find(org=>org.id===organizationId)?.name??'Organización'),
+        project:projectId==='all'?'Todos los proyectos':String(projects.find(project=>project.id===projectId)?.name??'Proyecto'),
+        filters:[['inventory','workload_assignee'].includes(kind)?'Existencias / carga actual':`Desde: ${from||'Sin límite'} · Hasta: ${until||'Sin límite'}`,`Estado: ${state==='all'?'Todos':label(state)}`,query?`Búsqueda: ${query}`:''].filter(Boolean).join(' · '),
+        description:descriptions[kind],generatedAt,rows
+      };
+      const {reportWorkbook,reportPdf}=await import('./domain/export-report');
+      const filename='nexo-'+kind+'-'+generatedAt.toLocaleDateString('en-CA',{timeZone:'America/Lima'});
+      if(format==='pdf') (await reportPdf(context)).save(filename+'.pdf');
+      else {
+        const book=await reportWorkbook(context);
+        const buffer=await book.xlsx.writeBuffer();
+        const url=URL.createObjectURL(new Blob([new Uint8Array(buffer)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+        const link=document.createElement('a');link.href=url;link.download=filename+'.xlsx';link.click();
+        setTimeout(()=>URL.revokeObjectURL(url),1000);
+      }
+    } catch {setExportError('No se pudo generar el archivo. Intenta exportarlo nuevamente.');}
+    finally {setExporting(null);}
   }
 
   const activeGroup = reportGroups.find(g => g.items.some(([id]) => id === kind)) ?? reportGroups[0];
@@ -395,13 +424,17 @@ export function ReportWorkspace({
           <button className="button secondary" disabled={busy} onClick={() => setReload(n => n + 1)}>
             Actualizar datos
           </button>
-          <button className="button primary" disabled={!exportAllowed} onClick={download}>
+          <button className="button primary" disabled={!exportAllowed||!!exporting} onClick={()=>downloadDocument('xlsx')}><Icon name="download" size={17}/>{exporting==='xlsx'?'Generando Excel…':'Exportar Excel'}</button>
+          <button className="button secondary" disabled={!exportAllowed||!!exporting} onClick={()=>downloadDocument('pdf')}><Icon name="download" size={17}/>{exporting==='pdf'?'Generando PDF…':'Exportar PDF'}</button>
+          <button className="button secondary" disabled={!exportAllowed||!!exporting} onClick={download}>
             <Icon name="download" size={17} />
             Exportar CSV
           </button>
         </div>
       </div>
 
+      {exportError&&<p className="notice" role="alert">{exportError}</p>}
+      {exporting&&<p role="status" className="form-help">Preparando todas las filas del reporte filtrado…</p>}
       {!data.connected && <p className="notice">Vista previa. Los movimientos reales se consultan al iniciar sesión.</p>}
 
       <div className="panel table-panel">

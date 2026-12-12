@@ -434,3 +434,9 @@ La ficha nueva y la compra se guardan en una transacción: si falla el registro,
 La opción **Existencias previas / stock inicial** del mismo módulo se reserva para materiales que ya estaban en el almacén antes del uso del sistema. No debe emplearse para cargar una compra que se verificará después. El Kardex conserva los movimientos iniciales y las compras verificadas por almacén/proyecto.
 
 Para habilitar el alta desde compras en una base existente, aplicar `20261212010000_purchase_material_intake.sql` después de las migraciones anteriores y desplegar el código. Validación: `tests/material-intake.test.ts` cubre alta atómica, autorización, comprobante obligatorio, reintentos, verificación independiente, reposición e inventarios por proyecto. Las pruebas locales no acreditan que la migración esté aplicada en Supabase remoto.
+
+### Exportación de reportes
+
+En Reportes, seleccionar el tipo, proyecto y filtros y usar **Exportar Excel**, **Exportar PDF** o **Exportar CSV**. Se exportan todas las filas filtradas, no solo la página visible, respetando el permiso `report.export` de cada proyecto incluido. La exportación se deshabilita mientras se cargan datos, si existen errores, si el período es inválido o si no hay filas.
+
+Excel genera un archivo `.xlsx` con hojas Información y Datos, valores numéricos editables, encabezados fijos y autofiltro. El PDF incluye contexto del reporte, filtros, fecha de generación en Lima, tabla paginada y numeración de páginas. Estas exportaciones no requieren una migración nueva. Se validan con `tests/report-export.test.ts` y `tests/report-rows.test.ts`.
