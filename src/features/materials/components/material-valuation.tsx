@@ -24,7 +24,10 @@ export function MaterialValuation({data,projectId,sku}:{data:WorkspaceData;proje
   event.preventDefault();if(busy)return;
   const values=new FormData(event.currentTarget);setBusy(String(row.id));setError('');setMessage('');
   try{
-   const result=await mutateWorkspace('budget.value',{project_id:projectId,id:row.id,unit_cost:values.get('unit_cost'),note:String(values.get('note')??'').trim()});
+   const reference=String(values.get('note')??'').trim();
+   const support=String(values.get('support_type')??'').trim();
+   if(!reference||!support){setError('Selecciona el tipo de sustento y completa su referencia.');return;}
+   const result=await mutateWorkspace('budget.value',{project_id:projectId,id:row.id,unit_cost:values.get('unit_cost'),note:support+': '+reference});
    if(!result.ok){setError(result.message);return;}
    // Actualizar solo tras confirmar la operación; nunca volver a ingresar existencias.
    const unitCost=Number(values.get('unit_cost'));
@@ -43,7 +46,8 @@ export function MaterialValuation({data,projectId,sku}:{data:WorkspaceData;proje
     <div><strong>{date(row.date)} · {row.type==='initial'?'Stock inicial':'Compra'}</strong><p>{row.quantity} {row.unit} · {row.warehouse}</p></div>
     {canValue&&<form onSubmit={event=>save(event,row)}>
      <label>Precio unitario histórico (S/)<input name="unit_cost" type="number" required min="0" max="1000000" step="0.0001" placeholder="Según comprobante original" disabled={!!busy}/></label>
-     <label>Sustento o referencia original<input name="note" required pattern=".*\S.*" maxLength={1000} placeholder="Ej.: Factura F001-240 o archivo Excel original" disabled={!!busy}/></label>
+     <label>Tipo de sustento<select name="support_type" required defaultValue="" disabled={!!busy}><option value="" disabled>Selecciona una recomendación</option><option value="Factura">Factura</option><option value="Boleta">Boleta</option><option value="Guía de remisión">Guía de remisión</option><option value="Acta de inventario">Acta de inventario</option><option value="Excel original">Excel original</option><option value="Otro sustento">Otro sustento</option></select></label>
+     <label className="valuation-reference">Número, archivo o detalle de referencia<input name="note" required pattern=".*\S.*" maxLength={1000} placeholder="Ej.: F001-240, inventario.xlsx / fila 12 o detalle del respaldo" disabled={!!busy}/><small className="form-help">Selecciona el tipo arriba y completa la referencia real que respalda el precio.</small></label>
      <button className="button primary small" disabled={!!busy}>{busy===String(row.id)?'Guardando…':'Guardar precio histórico'}</button>
     </form>}
    </article>)}
